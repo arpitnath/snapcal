@@ -90,8 +90,9 @@ export class AgentService {
           }
 
           try {
-            // Strip ANSI codes and find the JSON object
-            const clean = stdout.replace(
+            // OpenClaw writes JSON to stderr, not stdout
+            const output = stderr || stdout;
+            const clean = output.replace(
               /\x1b\[[0-9;]*m/g,
               '',
             );
@@ -99,7 +100,7 @@ export class AgentService {
             const payloadsIdx = clean.indexOf('"payloads"');
             if (payloadsIdx === -1) {
               this.logger.error(
-                `No payloads in output: ${clean.slice(0, 500)}`,
+                `No payloads in output (stdout=${stdout.length}b, stderr=${stderr.length}b): ${clean.slice(0, 500)}`,
               );
               reject(new Error('No JSON response from agent'));
               return;
@@ -113,7 +114,7 @@ export class AgentService {
             );
             resolve(parsed);
           } catch (parseErr) {
-            this.logger.error(`Failed to parse agent response: ${stdout.slice(0, 500)}`);
+            this.logger.error(`Failed to parse agent response: ${output.slice(0, 500)}`);
             reject(new Error('Failed to parse agent response'));
           }
         },
