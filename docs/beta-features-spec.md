@@ -1,195 +1,328 @@
-# SnapCal Beta Features Spec
+# SnapCal Beta Features Spec (v2 — Final)
 
-## In Beta (Building Now)
+## Design Philosophy
 
-### Core Product
+Nail ONE thing: **Photo → accurate Indian food calories → beautiful result → share.**
 
-| # | Feature | What It Does |
-|---|---------|-------------|
-| 1 | **Camera-first meal logging** | Open app → camera opens → snap → streaming analysis → one-tap confirm |
-| 2 | **Streaming AI analysis** | Real-time text + tool indicators via WebSocket (already working) |
-| 3 | **Button-based HITL** | [Mutton] [Chicken], [1] [2] [3] rotis, [Homemade] [Restaurant] — no typing |
-| 4 | **Quick-log repeat meals** | "Your usual dal chawal ~750 kcal" → single tap confirm |
-| 5 | **Dashboard** | Progress ring (calories), macro pills (P/C/F), today's meal cards |
-| 6 | **AI onboarding Q&A** | Agent-driven: goal, body assessment, dietary preferences, regional food → personalized plan |
-| 7 | **Weight prediction** | "At this plan, you'll reach X kg by Y date" (Mifflin-St Jeor + deficit) |
-| 8 | **Basic diet plan** | Weekly meal plan based on preferences, region, calorie target |
-| 9 | **Week history chart** | 7-day calorie bar chart, color coded (green/red vs target) |
-| 10 | **Meal detail view** | Tap any meal → full item breakdown with macros |
-| 11 | **Settings** | Calorie target, macro split (presets), regional cuisine, dietary preferences |
-| 12 | **Auth** | Email + password, JWT, multi-user |
-| 13 | **User + Coach roles** | `role` field in users table. Coach can see linked client meals |
+Inspired by Cal AI's UX: clean, light mode, photo-centric, minimal screens. The product demo IS the content. Every meal log creates a shareable moment.
 
-### Distribution Features (built into v1)
-
-| # | Feature | What It Does |
-|---|---------|-------------|
-| 14 | **Shareable result card** | After every meal log: 9:16 card with photo + calories + macros + app watermark. One-tap share |
-| 15 | **Daily summary card** | End-of-day: total calories, meals logged, streak count. Share-ready |
-| 16 | **WhatsApp share** | Deep link back to app on every share (result cards + daily summary) |
-| 17 | **Streak counter** | Visible on dashboard + share cards. "Day 7 🔥" |
-| 18 | **Celebration animation** | Confetti + haptic on every meal log. Duolingo-style dopamine hit |
-
-### UX Details
-
-| # | Feature | What It Does |
-|---|---------|-------------|
-| 19 | **Meal time auto-detect** | Before 11am = breakfast, 11am-3pm = lunch, 3-6pm = snack, 6pm+ = dinner |
-| 20 | **Gallery upload** | Alternative to camera — pick from photo gallery |
-| 21 | **Offline meal queue** | If no internet: save photo locally, analyze when connected |
-| 22 | **Push: meal reminder** | "Had lunch? 📸" at 1:30 PM if no lunch logged (configurable) |
-| 23 | **Push: daily summary** | 8 PM: "Today: 1,650 kcal. 350 under target." |
-
-### Infrastructure
-
-| # | Feature | What It Does |
-|---|---------|-------------|
-| 24 | **PostgreSQL** | Multi-user, concurrent-safe (follow zoopsai patterns) |
-| 25 | **Redis + BullMQ** | Job queue for analysis requests, nutrition cache |
-| 26 | **AWS EC2 deployment** | Server accessible to all 6 users |
-| 27 | **Bedrock integration** | Use AWS credits for LLM calls instead of direct API billing |
+Key principles:
+- **Light mode** — food photos look better on white. Health-forward, premium feel.
+- **Photo is the hero** — the food image stays prominent throughout camera → result → share flow
+- **Labels on photo** — detected items float ON the image with calorie callouts
+- **No typing** — button-based HITL, serving adjusters (- 1 +), one-tap confirm
+- **Share everywhere** — every result screen has a prominent share button
+- **Streaming feels alive** — text appears in real-time during analysis, items animate in one by one
 
 ---
 
-## NOT in Beta (and why)
+## Screens
 
-| Feature | Why Skipping | When |
-|---------|-------------|------|
-| **Recipe search with YouTube** | Nice but not core. Users need tracking first, recipes second. Adds complexity to agent tools. | Post-beta, after we see what users ask the agent for |
-| **Supplement tracking** | Niche — only 2 of 6 beta users likely care. Simple to add later as a tool. | After beta, if users request it |
-| **HealthKit / Google Fit sync** | Requires native module setup, Apple Health permissions, testing across devices. High effort for beta. | Post-beta. The step data auto-adjusting calories is valuable but not urgent for 6 users |
-| **Hindi UI** | All 6 beta users speak English. Hindi is for scale (85% of Indian fitness audience). | Before public launch, not for beta |
-| **Coach dashboard (full)** | The `role: coach` field is in the schema. But a full dashboard (client list, meal logs, target setting per client) is a separate UI. For beta, coach just uses the same app and can see linked client data. | After beta proves coach model works |
-| **Accuracy comparison screen ("us vs HealthifyMe")** | Content marketing feature. Powerful for distribution but doesn't help 6 beta users. | Before influencer outreach, not for beta |
-| **Referral code system** | Distribution mechanic. Useless with 6 users. | Before public launch |
-| **Full meal history/calendar** | Week chart covers the immediate need. Full calendar with month view, day drill-down is polish. | Post-beta |
-| **Detailed analytics/trends** | "Your protein is up 20% this month" — needs 30+ days of data to be meaningful. | 4-6 weeks after beta launch |
-| **Export for coaches** | CSV/PDF export of client meal logs. Coach can just screenshot for now. | When coaches have 10+ clients |
-| **Fasting mode** | Navratri/Ekadashi food rules. Important for scale, not for 6 users in beta. | Before next major festival |
-| **Multi-language beyond English** | All 6 users speak English. | Before public launch |
-| **Katori/piece units in UI** | The agent already understands "2 rotis, 1 katori dal" in conversation. A dedicated UI for portion units is polish. | Post-beta UX improvement |
-| **Barcode scanning (packaged food)** | Not our differentiator. MyFitnessPal does this fine. Our edge is homemade Indian food. | Maybe never — or very late |
+### 1. Home
 
----
-
-## UX Flow Summary
-
-### First Open
-```
-Onboarding Q&A (agent-driven, 5-8 questions)
-→ Goal, body assessment, food preferences
-→ "Your plan: 1,800 kcal/day. Reach 75kg by August."
-→ Dashboard
-```
-
-### Daily Use
-```
-Open app → Dashboard (progress ring, today's meals)
-→ Tap 📸 → Camera opens instantly
-→ Snap food → streaming analysis (3-5s first text)
-→ HITL buttons if needed (0-2 questions)
-→ [Confirm & Log] → celebration 🎉 → back to dashboard
-
-OR (repeat meal):
-→ Tap 📸 → snap → "Your usual dal chawal ~750 kcal" → [Confirm] → done in 3s
-```
-
-### Evening
-```
-Push: "Today: 1,650 kcal. 350 under target. Great job! 🎯"
-→ Tap → see daily summary → share to WhatsApp
-```
-
-### Weekly
-```
-Open app → see 7-day chart
-→ Agent insight: "You averaged 1,750 kcal this week. Protein was 10% below target."
-```
-
----
-
-## Screen Layouts
-
-### Dashboard
 ```
 ┌─────────────────────────┐
-│  SnapCal         ⚙️     │
+│  SnapCal       🔥 7  ⚙️ │  ← logo + streak badge + settings
 │                          │
-│      1,340               │
-│    ━━━━━━━━━○            │  ← progress ring, 67% filled
-│    of 2,000 kcal         │
+│  Sun Mon Tue Wed Thu Fri │  ← week strip (color-coded: green=on track, red=over)
+│   ○   ○   ●   ◉         │
 │                          │
-│  P: 45g  C: 180g  F: 32g│  ← three small macro pills
-│                          │
-│  Today's Meals           │
 │  ┌──────────────────┐    │
-│  │ 🕗 8:30 Breakfast │    │
-│  │ Bhurji + bread    │    │
-│  │              470 kcal│ │
-│  └──────────────────┘    │
-│  ┌──────────────────┐    │
-│  │ 🕐 1:15 Lunch     │    │
-│  │ Dal + rice + roti │    │
-│  │              870 kcal│ │
+│  │  1,340 /2,000    ○ │  │  ← calorie hero + circular progress ring
+│  │  Calories eaten     │  │
 │  └──────────────────┘    │
 │                          │
-│         📸 Log Meal      │  ← FAB, always visible
+│  ┌─────┐ ┌─────┐ ┌─────┐│  ← three macro rings
+│  │P:45g│ │C:180│ │F:32g││
+│  │/150g│ │/275g│ │/70g ││
+│  └─────┘ └─────┘ └─────┘│
+│                          │
+│  Recently logged         │
+│  ┌──────────────────┐    │
+│  │[📷] Egg bhurji    │    │  ← meal card with photo thumb
+│  │     + 2 bread     │    │
+│  │     470 kcal 8:30am│   │
+│  │  🍖25g 🌾43g 💧21g │   │  ← mini macro pills
+│  └──────────────────┘    │
+│                          │
+│  🏠   📊   👤      [+]  │  ← bottom nav: Home, Progress, Profile + FAB
 └─────────────────────────┘
 ```
 
-### Log Meal (camera-first)
+Design: Light mode, white background, soft shadows, warm accent colors. Food photo thumbnails in meal cards. Circular progress rings (not bars).
+
+### 2. Camera (Scan)
+
 ```
 ┌─────────────────────────┐
-│  ← Log Meal              │
+│  ✕     SnapCal      ?   │
 │                          │
 │  ┌──────────────────┐    │
 │  │                  │    │
-│  │   Camera View    │    │  ← live camera, 60% of screen
+│  │   ┌─ ─ ─ ─ ┐    │    │  ← detection brackets on food
+│  │   │  [food] │    │    │
+│  │   └─ ─ ─ ─ ┘    │    │
 │  │                  │    │
-│  │       ◉          │    │  ← capture button
+│  │                  │    │
 │  └──────────────────┘    │
 │                          │
-│  or choose from gallery  │  ← small text link
+│  [Scan Food] [Gallery]   │  ← two mode tabs
+│                          │
+│    ⚡     ◉     🖼️      │  ← flash, capture, gallery
 └─────────────────────────┘
 ```
 
-### Streaming Analysis
+Full-screen camera. After capture, items appear as floating labels ON the photo with pointer lines (like Cal AI). Streaming analysis text appears at the bottom.
+
+### 3. Result (Nutrition)
+
 ```
 ┌─────────────────────────┐
-│  ← Log Meal              │
+│  ←    Nutrition   📤  ⋯ │  ← back, share button, more options
 │                          │
-│  [photo thumbnail]       │
+│  ┌──────────────────┐    │
+│  │                  │    │
+│  │  [FOOD PHOTO]    │    │  ← photo stays hero
+│  │                  │    │
+│  │  "Egg bhurji" ─────── │  ← labels float ON photo
+│  │  "Roti ×2"   ─────── │
+│  │  "Aloo matar" ─────── │
+│  └──────────────────┘    │
 │                          │
-│  🟠 Analyzing...         │
+│  🕐 1:15 PM  Lunch       │
+│  Dal chawal with bhurji  │  ← meal name
+│                   - 1 +  │  ← serving adjuster
 │                          │
-│  I can see egg bhurji,   │  ← text streaming in real-time
-│  2 rotis, aloo matar,   │
-│  and a red chutney.      │
+│  🔥 Calories             │
+│     870                  │  ← hero calorie number
 │                          │
-│  ⟳ Looking up nutrition  │  ← tool pill, animated
-│  ✓ Nutrition found       │  ← turns green when done
+│  🍖 Protein  🌾 Carbs  💧 Fats│
+│     23g       140g      14g │  ← macro pills
 │                          │
-│  Quick question:         │
-│  Homemade or restaurant? │
-│  [Homemade] [Restaurant] │  ← tappable buttons
+│  Health Score  ████░░ 7/10│  ← gradient bar
+│                          │
+│  Ingredients        +Add │
+│  Egg bhurji • 264 kcal   │  ← per-item breakdown
+│  Roti ×2 • 252 kcal      │
+│  Aloo matar • 280 kcal   │
+│  Chutney • 58 kcal       │
+│                          │
+│  [✦ Fix Results] [Done]  │  ← two CTAs
 └─────────────────────────┘
 ```
 
-### Celebration
+"Fix Results" opens HITL flow — button-based questions appear inline. "Done" logs the meal and shows celebration.
+
+### 4. Celebration (after Done)
+
 ```
 ┌─────────────────────────┐
 │                          │
-│        🎉                │  ← confetti burst
+│       🎉 confetti        │
 │                          │
 │    Logged! 870 kcal      │
-│    P: 23g  C: 140g  F: 14g
+│    P:23g  C:140g  F:14g  │
 │                          │
 │    Today: 1,340 / 2,000  │
 │    660 kcal remaining    │
 │                          │
-│    [Share] [Dashboard]   │
+│    [📤 Share]  [🏠 Home] │
 └─────────────────────────┘
 ```
+
+Confetti burst + haptic feedback. Share button generates 9:16 result card with app watermark. Home button returns to dashboard with updated totals.
+
+### 5. Progress
+
+```
+┌─────────────────────────┐
+│  Progress                │
+│                          │
+│  ┌───────┐ ┌───────────┐│
+│  │Weight │ │ 🔥 Day 21  ││  ← weight card + streak
+│  │72.5 kg│ │ Streak     ││
+│  │Goal:70│ │ ○●●●○○○   ││
+│  │[Log]  │ │            ││
+│  └───────┘ └───────────┘│
+│                          │
+│  Weight Progress  80%    │
+│  ┌──────────────────┐    │
+│  │    📈 chart       │    │  ← line chart with tooltip
+│  │                  │    │
+│  └──────────────────┘    │
+│  [90D] [6M] [1Y] [ALL]  │
+│                          │
+│  Weekly Nutrition        │
+│  ┌──────────────────┐    │
+│  │ P  C  F stacked  │    │  ← stacked bar per day
+│  │ M  T  W  T  F  S │    │
+│  └──────────────────┘    │
+│                          │
+│  Daily avg: 1,820 kcal   │
+│                          │
+│  🏠   📊   👤      [+]  │
+└─────────────────────────┘
+```
+
+### 6. Profile / Settings
+
+```
+┌─────────────────────────┐
+│  Profile                 │
+│                          │
+│  ┌──────────────────┐    │
+│  │  [photo]  Arpit   │   │
+│  │  Goal: Lose weight│   │
+│  │  Target: 2,000 kcal│  │
+│  └──────────────────┘    │
+│                          │
+│  Daily Calorie Target    │
+│  [  2,000  ]             │
+│                          │
+│  Macro Split             │
+│  [Balanced] [Hi-Pro] [LC]│
+│  P: 30%  C: 40%  F: 30% │
+│                          │
+│  Regional Cuisine        │
+│  [North Indian ▼]        │
+│                          │
+│  Cooking Style           │
+│  [Homemade - moderate oil]│
+│                          │
+│  [Log Out]               │
+└─────────────────────────┘
+```
+
+### 7. HITL Flow (inside Fix Results)
+
+```
+┌─────────────────────────┐
+│  Fix Results             │
+│                          │
+│  Is this mutton or       │
+│  chicken?                │
+│  [Mutton] [Chicken]      │  ← tappable buttons
+│                          │
+│  How many rotis?         │
+│  [1] [2] [3] [4]        │  ← number buttons
+│                          │
+│  Homemade or restaurant? │
+│  [Homemade] [Restaurant] │
+│                          │
+│  [Update Results]        │  ← re-analyzes with answers
+└─────────────────────────┘
+```
+
+### 8. Shareable Result Card (9:16)
+
+```
+┌─────────────────────────┐
+│                          │
+│  [FOOD PHOTO - large]    │
+│                          │
+│  ────────────────────    │
+│  Egg bhurji + roti       │
+│  + aloo matar            │
+│                          │
+│  🔥 870 kcal             │
+│  🍖 23g  🌾 140g  💧 14g │
+│                          │
+│  Today: 1,340/2,000 kcal │
+│  🔥 Day 7 streak         │
+│                          │
+│      snapcal.ai          │  ← app watermark
+└─────────────────────────┘
+```
+
+One-tap share to WhatsApp, Instagram Stories, or save to gallery.
+
+---
+
+## Bottom Navigation
+
+| Tab | Screen | Icon |
+|-----|--------|------|
+| Home | Dashboard | 🏠 |
+| Progress | Weight + streaks + charts | 📊 |
+| Profile | Settings + goals + preferences | 👤 |
+| **FAB (+)** | Camera / Scan | Floating black circle |
+
+Three tabs + floating action button. Clean, minimal.
+
+---
+
+## Beta Features (Final List)
+
+### Core (must have)
+
+| # | Feature | Cal AI Equivalent |
+|---|---------|-------------------|
+| 1 | Camera-first meal logging | Scanner screen |
+| 2 | Streaming AI analysis with labels on photo | Detection brackets + labels |
+| 3 | Nutrition result screen (photo hero + calories + macros + ingredients) | Nutrition screen |
+| 4 | Button-based HITL via "Fix Results" | "Fix Results" button |
+| 5 | Serving adjuster (- 1 +) | Same |
+| 6 | Health score per meal | Health score bar |
+| 7 | Home dashboard (calories + macros + meal list + streak) | Home screen |
+| 8 | Week calendar strip (color-coded days) | Same |
+| 9 | Quick-log repeat meals | N/A — our unique advantage |
+| 10 | Auth (email + password) | N/A (Cal AI uses device-based) |
+| 11 | Celebration animation on log | N/A — our addition |
+| 12 | Settings (target, macros, region) | Profile screen |
+
+### Distribution (built into v1)
+
+| # | Feature | Cal AI Equivalent |
+|---|---------|-------------------|
+| 13 | Shareable 9:16 result card with watermark | Share button on nutrition screen |
+| 14 | WhatsApp share with deep link | N/A — our India advantage |
+| 15 | Daily summary card (share-ready) | N/A |
+| 16 | Streak counter on dashboard + share cards | Streak badge |
+
+### Progress (in beta)
+
+| # | Feature | Cal AI Equivalent |
+|---|---------|-------------------|
+| 17 | Weight logging + chart | Progress screen |
+| 18 | Weekly macro stacked bar chart | Nutritions section |
+| 19 | Daily average calories | Same |
+| 20 | Streak visualization (weekly checkmarks) | Day Streak badge |
+
+### Post-Beta (not building now)
+
+| Feature | Cal AI Has It? | When |
+|---------|---------------|------|
+| Groups / social feed | Yes ("Grow with friends") | After beta — maps to our coach model |
+| Before/after photo comparison | Yes ("Watch the change") | After beta — needs 30+ days of data |
+| AI onboarding Q&A + diet plan | No | After core loop is validated |
+| Recipe search | No | After users ask for it |
+| Push notifications | No (in current screenshots) | After beta retention data |
+| Supplement tracking | No | After beta |
+| HealthKit/Google Fit sync | Partial | After beta |
+| Hindi UI | No | Before public launch |
+| Coach dashboard | No | After beta proves coach model |
+| Barcode scanning | Yes | Low priority — not our differentiator |
+
+---
+
+## Design System
+
+| Element | Value |
+|---------|-------|
+| Mode | Light (white background, soft shadows) |
+| Background | #FFFFFF |
+| Card background | #F8F9FA (light gray) |
+| Card shadow | 0 2px 8px rgba(0,0,0,0.08) |
+| Primary text | #1A1A1A (near black) |
+| Secondary text | #6B7280 (gray) |
+| Accent (calories) | #FF5A2D (warm orange) |
+| Protein | #EF4444 (red) |
+| Carbs | #D97706 (amber) |
+| Fat | #3B82F6 (blue) |
+| Success/streak | #22C55E (green) |
+| Warning/over target | #EF4444 (red) |
+| Border radius | 16px cards, 12px buttons, 999px pills |
+| Font | System default (SF Pro on iOS, Roboto on Android) |
 
 ---
 
@@ -199,10 +332,73 @@ Open app → see 7-day chart
 - **UI**: NativeWind v4 + React Native Reusables (shadcn pattern)
 - **Camera**: expo-camera v14
 - **Animations**: Reanimated 3 + Moti
+- **Charts**: victory-native or react-native-chart-kit
 - **Deployment**: EAS Build + TestFlight (iOS) + APK (Android)
-- **Server**: NestJS + TypeORM + PostgreSQL (follow zoopsai/server patterns)
+- **Server**: NestJS + TypeORM + PostgreSQL
 - **Queue**: Redis + BullMQ
-- **Runtime**: Cortex agent loop (already built, 2,500 LOC)
-- **Model**: GPT-5.4-mini default (configurable via env)
-- **LLM Hosting**: AWS Bedrock (use $4K credits)
+- **Runtime**: Cortex agent loop (2,500 LOC)
+- **Model**: GPT-5.4-mini default (configurable)
+- **LLM Hosting**: Direct API initially, AWS Bedrock later
 - **Server Hosting**: AWS EC2
+
+---
+
+## Build Phases
+
+**Phase 1 (Day 1): Server Infrastructure**
+- PostgreSQL + TypeORM setup (follow zoopsai/server patterns)
+- Auth (register, login, JWT)
+- User + Coach roles
+- Migrate tool queries from SQLite to PostgreSQL with user_id
+- Redis + BullMQ for job queue
+
+**Phase 2 (Day 2): Expo Mobile App — Core Loop**
+- Expo scaffold + NativeWind + React Native Reusables
+- Camera screen (full-screen, capture button)
+- Result screen (photo hero + labels + calories + macros + ingredients)
+- Button-based HITL ("Fix Results")
+- Serving adjuster
+- Health score
+- Celebration animation
+- Auth screens (login, register)
+
+**Phase 3 (Day 3): Dashboard + Progress**
+- Home screen (calorie ring + macros + week strip + meal cards + streak)
+- Quick-log for repeat meals
+- Progress screen (weight chart + streak + weekly macros)
+- Settings / Profile screen
+- Meal time auto-detect
+
+**Phase 4 (Day 4): Distribution + Polish**
+- Shareable 9:16 result card with watermark
+- WhatsApp share with deep link
+- Daily summary card
+- Gallery upload
+- Light mode polish + animations
+- Bedrock migration (if access approved)
+
+**Phase 5 (Day 5): Deploy + Beta Launch**
+- Deploy server to EC2
+- EAS Build for iOS + Android
+- TestFlight for 5 iOS users
+- APK for 1 Android user
+- Smoke test with all 6 users
+
+---
+
+## Competitive Positioning
+
+| Feature | Cal AI | HealthifyMe | Reshape | Mealo | **SnapCal** |
+|---------|--------|------------|---------|-------|-------------|
+| Photo → calories | ✅ | ✅ (60-70%) | ✅ | ✅ (inaccurate portions) | ✅ (85-95% Indian food) |
+| Indian food accuracy | ❌ | Partial | Unknown | Claims yes | ✅ IFCT+INDB backed |
+| Learning memory | ❌ | ❌ | ❌ | ❌ | ✅ Vessels, meals, defaults |
+| Regional cuisine detection | ❌ | ❌ | ❌ | ❌ | ✅ Visual cues |
+| Cooking method adjustments | ❌ | ❌ | ❌ | ❌ | ✅ Tadka, ghee, restaurant |
+| AI coach | ❌ | Ria (scripted) | Fio | AI coaches | ✅ Agent-based (post-beta) |
+| Coach B2B2C model | ❌ | Premium only | ❌ | ❌ | ✅ Built-in |
+| Social/groups | ✅ | ❌ | ❌ | ❌ | Post-beta |
+| Before/after | ✅ | ❌ | ❌ | ❌ | Post-beta |
+| WhatsApp share | ❌ | ❌ | ❌ | ❌ | ✅ India-first |
+| Streaming analysis | ❌ | ❌ | ❌ | ❌ | ✅ Real-time |
+| Price (India) | ~₹250/mo | ₹999/mo | ₹249/mo | Unknown | TBD |
