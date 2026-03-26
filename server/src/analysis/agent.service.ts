@@ -79,7 +79,7 @@ export class AgentService {
           cwd: this.runtimeDir,
           timeout: 90000,
           maxBuffer: 10 * 1024 * 1024,
-          env: { ...process.env, NODE_NO_WARNINGS: '1' },
+          env: { ...process.env, NODE_NO_WARNINGS: '1', NO_COLOR: '1' },
         },
         (error, stdout, stderr) => {
           if (error) {
@@ -90,13 +90,24 @@ export class AgentService {
           }
 
           try {
-            // The JSON output may be preceded by log lines — find the JSON object
-            const jsonStart = stdout.indexOf('{\n');
-            if (jsonStart === -1) {
+            // Strip ANSI codes and find the JSON object
+            const clean = stdout.replace(
+              /\x1b\[[0-9;]*m/g,
+              '',
+            );
+            // Find the outermost JSON object containing "payloads"
+            const payloadsIdx = clean.indexOf('"payloads"');
+            if (payloadsIdx === -1) {
+              this.logger.error(
+                `No payloads in output: ${clean.slice(0, 500)}`,
+              );
               reject(new Error('No JSON response from agent'));
               return;
             }
-            const parsed = JSON.parse(stdout.slice(jsonStart));
+            // Walk backwards to find the opening brace
+            let braceIdx = payloadsIdx;
+            while (braceIdx > 0 && clean[braceIdx] !== '{') braceIdx--;
+            const parsed = JSON.parse(clean.slice(braceIdx));
             this.logger.log(
               `Agent responded in ${parsed.meta?.durationMs}ms`,
             );
