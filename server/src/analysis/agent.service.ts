@@ -89,9 +89,8 @@ export class AgentService {
             return;
           }
 
+          const output = stderr || stdout;
           try {
-            // OpenClaw writes JSON to stderr, not stdout
-            const output = stderr || stdout;
             const clean = output.replace(
               /\x1b\[[0-9;]*m/g,
               '',
