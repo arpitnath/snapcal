@@ -4,6 +4,10 @@ packages:
   - packages/*
   - extensions/*
 
+ignoredBuiltDependencies:
+  - "@discordjs/opus"
+  - koffi
+
 onlyBuiltDependencies:
   - "@lydell/node-pty"
   - "@matrix-org/matrix-sdk-crypto-nodejs"
@@ -11,11 +15,8 @@ onlyBuiltDependencies:
   - "@tloncorp/api"
   - "@whiskeysockets/baileys"
   - authenticate-pam
+  - better-sqlite3
   - esbuild
   - node-llama-cpp
   - protobufjs
   - sharp
-
-ignoredBuiltDependencies:
-  - "@discordjs/opus"
-  - koffi

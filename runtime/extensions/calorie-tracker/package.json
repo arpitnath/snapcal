@@ -1,0 +1,17 @@
+{
+  "name": "@snapcal/calorie-tracker-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SnapCal calorie tracking tools for OpenClaw",
+  "type": "module",
+  "openclaw": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.8.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.8",
+    "exceljs": "^4.4.0"
+  }
+}
