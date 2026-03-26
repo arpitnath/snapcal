@@ -76,7 +76,25 @@ function toOpenAIMessages(messages: Message[], systemPrompt?: string): OAIMessag
 
   for (const msg of messages) {
     if (msg.role === 'user') {
-      result.push({ role: 'user', content: extractText(msg.content) });
+      // Check for image content blocks (vision support)
+      const hasImage = msg.content.some((p) => (p as any).type === 'image');
+      if (hasImage) {
+        const contentParts: Array<Record<string, unknown>> = [];
+        for (const part of msg.content) {
+          if (part.type === 'text') {
+            contentParts.push({ type: 'text', text: part.text });
+          } else if ((part as any).type === 'image' && (part as any).source) {
+            const src = (part as any).source;
+            contentParts.push({
+              type: 'image_url',
+              image_url: { url: `data:${src.media_type};base64,${src.data}` },
+            });
+          }
+        }
+        result.push({ role: 'user', content: contentParts as any });
+      } else {
+        result.push({ role: 'user', content: extractText(msg.content) });
+      }
     } else if (msg.role === 'assistant') {
       const toolCallParts = msg.content.filter(
         (p): p is Extract<MessagePart, { type: 'tool_call' }> => p.type === 'tool_call',

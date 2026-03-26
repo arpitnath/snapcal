@@ -12,13 +12,19 @@ const db = getDb();
 initSchema(db);
 
 function buildCortexConfig(): CortexConfig {
+  const provider = (process.env.SNAPCAL_PROVIDER || "anthropic") as CortexConfig["provider"];
+  const model = process.env.SNAPCAL_MODEL || (provider === "openai" ? "gpt-5.4-mini" : "claude-sonnet-4-6");
+  const apiKey = provider === "openai"
+    ? process.env.OPENAI_API_KEY
+    : process.env.ANTHROPIC_API_KEY;
+
   return {
-    provider: "anthropic",
-    model: process.env.SNAPCAL_MODEL || "claude-sonnet-4-6",
-    apiKey: process.env.ANTHROPIC_API_KEY,
+    provider,
+    model,
+    apiKey,
     maxTokens: 4096,
     temperature: 0.3,
-    promptCaching: true,
+    promptCaching: provider === "anthropic",
     retry: {
       maxRetries: 3,
       baseDelayMs: 1000,
