@@ -2,6 +2,7 @@ import type { DailySummary, Meal, UserProfile, WeekSummary } from "./types";
 import { mockMeals, mockProfile, mockSummary, mockWeekSummary } from "./mock-data";
 
 const BASE = "http://localhost:3000/api";
+const WS_URL = "ws://localhost:3000/ws/analyze";
 
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -11,26 +12,51 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export interface AgentResponse {
-  text: string;
-  error?: string;
+// WebSocket streaming types
+export type ServerMessage =
+  | { type: "text_delta"; content: string }
+  | { type: "thinking"; status: string }
+  | { type: "tool_use"; name: string; status: "started" | "completed" }
+  | { type: "text_done"; content: string }
+  | { type: "error"; message: string };
+
+export function createAnalysisSocket(
+  onMessage: (msg: ServerMessage) => void,
+  onClose?: () => void,
+): {
+  analyze: (photo: string) => void;
+  send: (message: string) => void;
+  close: () => void;
+  ready: Promise<void>;
+} {
+  const ws = new WebSocket(WS_URL);
+
+  const ready = new Promise<void>((resolve, reject) => {
+    ws.onopen = () => resolve();
+    ws.onerror = () => reject(new Error("WebSocket connection failed"));
+  });
+
+  ws.onmessage = (event) => {
+    try {
+      const msg: ServerMessage = JSON.parse(event.data);
+      onMessage(msg);
+    } catch {
+      // ignore malformed messages
+    }
+  };
+
+  ws.onclose = () => onClose?.();
+
+  return {
+    analyze: (photo: string) => ws.send(JSON.stringify({ type: "analyze", photo })),
+    send: (message: string) => ws.send(JSON.stringify({ type: "message", content: message })),
+    close: () => ws.close(),
+    ready,
+  };
 }
 
+// REST API (for non-streaming endpoints)
 export const api = {
-  analyze: async (photoBase64: string): Promise<AgentResponse> => {
-    return fetchApi("/analyze", {
-      method: "POST",
-      body: JSON.stringify({ photo: photoBase64 }),
-    });
-  },
-
-  confirmMessage: async (message: string): Promise<AgentResponse> => {
-    return fetchApi("/analyze/confirm", {
-      method: "POST",
-      body: JSON.stringify({ message }),
-    });
-  },
-
   getMeals: async (date?: string): Promise<Meal[]> => {
     try {
       const d = date || new Date().toISOString().split("T")[0];

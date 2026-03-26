@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, type AgentResponse } from "../lib/api";
+import { createAnalysisSocket, type ServerMessage } from "../lib/api";
 
 interface Message {
   role: "user" | "agent";
@@ -8,17 +8,68 @@ interface Message {
   photo?: string;
 }
 
+interface ToolStatus {
+  name: string;
+  status: "started" | "completed";
+}
+
 export default function LogMeal() {
   const navigate = useNavigate();
   const [messages, setMessages] = useState<Message[]>([]);
+  const [streamingText, setStreamingText] = useState("");
+  const [thinking, setThinking] = useState<string | null>(null);
+  const [tools, setTools] = useState<ToolStatus[]>([]);
   const [loading, setLoading] = useState(false);
   const [input, setInput] = useState("");
   const [done, setDone] = useState(false);
+  const socketRef = useRef<ReturnType<typeof createAnalysisSocket> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
     setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
   };
+
+  const handleServerMessage = useCallback((msg: ServerMessage) => {
+    switch (msg.type) {
+      case "text_delta":
+        setStreamingText((prev) => prev + msg.content);
+        setThinking(null);
+        scrollToBottom();
+        break;
+      case "thinking":
+        setThinking(msg.status);
+        break;
+      case "tool_use":
+        setTools((prev) => {
+          const existing = prev.findIndex((t) => t.name === msg.name);
+          if (existing >= 0) {
+            const updated = [...prev];
+            updated[existing] = { name: msg.name, status: msg.status };
+            return updated;
+          }
+          return [...prev, { name: msg.name, status: msg.status }];
+        });
+        break;
+      case "text_done":
+        setStreamingText("");
+        setThinking(null);
+        setTools([]);
+        setMessages((prev) => [...prev, { role: "agent", text: msg.content }]);
+        setLoading(false);
+        if (msg.content.toLowerCase().includes("logged") || msg.content.toLowerCase().includes("remaining")) {
+          setDone(true);
+        }
+        scrollToBottom();
+        break;
+      case "error":
+        setStreamingText("");
+        setThinking(null);
+        setLoading(false);
+        setMessages((prev) => [...prev, { role: "agent", text: `Error: ${msg.message}` }]);
+        scrollToBottom();
+        break;
+    }
+  }, []);
 
   const handlePhoto = useCallback(async (file: File) => {
     const reader = new FileReader();
@@ -28,81 +79,71 @@ export default function LogMeal() {
 
       setMessages([{ role: "user", text: "Sent a meal photo", photo: dataUrl }]);
       setLoading(true);
+      setStreamingText("");
+      setTools([]);
       scrollToBottom();
+
+      const socket = createAnalysisSocket(handleServerMessage, () => {
+        setLoading(false);
+      });
+      socketRef.current = socket;
 
       try {
-        const result: AgentResponse = await api.analyze(base64);
-
-        if (result.error) {
-          setMessages((prev) => [...prev, { role: "agent", text: `Error: ${result.error}` }]);
-        } else {
-
-          setMessages((prev) => [...prev, { role: "agent", text: result.text }]);
-
-          if (result.text.toLowerCase().includes("logged") && result.text.includes("kcal")) {
-            setDone(true);
-          }
-        }
+        await socket.ready;
+        socket.analyze(base64);
       } catch {
-        setMessages((prev) => [
-          ...prev,
-          { role: "agent", text: "Failed to analyze. Please try again." },
-        ]);
+        setMessages((prev) => [...prev, { role: "agent", text: "Failed to connect. Please try again." }]);
+        setLoading(false);
       }
-
-      setLoading(false);
-      scrollToBottom();
     };
     reader.readAsDataURL(file);
-  }, []);
+  }, [handleServerMessage]);
 
   const handleSend = async () => {
     if (!input.trim() || loading) return;
-
     const userMsg = input.trim();
     setInput("");
     setMessages((prev) => [...prev, { role: "user", text: userMsg }]);
     setLoading(true);
+    setStreamingText("");
+    setTools([]);
     scrollToBottom();
 
-    try {
-      const result: AgentResponse = await api.confirmMessage(userMsg);
-
-      if (result.error) {
-        setMessages((prev) => [...prev, { role: "agent", text: `Error: ${result.error}` }]);
-      } else {
-        setMessages((prev) => [...prev, { role: "agent", text: result.text }]);
-
-        if (result.text.toLowerCase().includes("logged") || result.text.includes("Remaining")) {
-          setDone(true);
-        }
+    if (socketRef.current) {
+      socketRef.current.send(userMsg);
+    } else {
+      const socket = createAnalysisSocket(handleServerMessage, () => setLoading(false));
+      socketRef.current = socket;
+      try {
+        await socket.ready;
+        socket.send(userMsg);
+      } catch {
+        setMessages((prev) => [...prev, { role: "agent", text: "Connection failed." }]);
+        setLoading(false);
       }
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { role: "agent", text: "Something went wrong. Try again." },
-      ]);
     }
-
-    setLoading(false);
-    scrollToBottom();
   };
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      const file = e.dataTransfer.files[0];
-      if (file?.type.startsWith("image/")) handlePhoto(file);
-    },
-    [handlePhoto],
-  );
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file?.type.startsWith("image/")) handlePhoto(file);
+  }, [handlePhoto]);
+
+  const toolLabel = (name: string) => {
+    const labels: Record<string, string> = {
+      nutrition_lookup: "Looking up nutrition",
+      log_meal: "Logging meal",
+      my_meals: "Checking memory",
+      daily_summary: "Getting daily totals",
+    };
+    return labels[name] || name;
+  };
 
   return (
     <div className="flex flex-col h-screen max-w-lg mx-auto">
       <div className="p-4 border-b border-slate-700 flex items-center gap-3">
-        <button onClick={() => navigate("/")} className="text-slate-400 hover:text-slate-200">
-          &larr;
-        </button>
+        <button onClick={() => { socketRef.current?.close(); navigate("/"); }} className="text-slate-400 hover:text-slate-200">&larr;</button>
         <h1 className="text-lg font-semibold text-slate-100">Log Meal</h1>
       </div>
 
@@ -121,43 +162,48 @@ export default function LogMeal() {
             <p className="text-slate-500 text-sm mb-4">Snap your meal for instant analysis</p>
             <label className="inline-block bg-[#FF5A2D] text-white px-6 py-2.5 rounded-lg cursor-pointer font-medium hover:bg-[#FF7A4D] transition-colors">
               Choose Photo
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={(e) => e.target.files?.[0] && handlePhoto(e.target.files[0])}
-              />
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => e.target.files?.[0] && handlePhoto(e.target.files[0])} />
             </label>
           </div>
         )}
 
         {messages.map((msg, i) => (
           <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[85%] rounded-xl px-4 py-3 ${
-                msg.role === "user"
-                  ? "bg-[#FF5A2D] text-white"
-                  : "bg-slate-800 text-slate-200 border border-slate-700"
-              }`}
-            >
-              {msg.photo && (
-                <img src={msg.photo} alt="Meal" className="w-full max-h-48 object-cover rounded-lg mb-2" />
-              )}
-              <div
-                className="text-sm whitespace-pre-wrap [&_strong]:font-semibold [&_table]:w-full [&_table]:text-xs [&_th]:text-left [&_th]:pb-1 [&_th]:text-slate-400 [&_td]:py-0.5"
-                dangerouslySetInnerHTML={{ __html: formatMarkdown(msg.text) }}
-              />
+            <div className={`max-w-[85%] rounded-xl px-4 py-3 ${msg.role === "user" ? "bg-[#FF5A2D] text-white" : "bg-slate-800 text-slate-200 border border-slate-700"}`}>
+              {msg.photo && <img src={msg.photo} alt="Meal" className="w-full max-h-48 object-cover rounded-lg mb-2" />}
+              <div className="text-sm whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: formatMarkdown(msg.text) }} />
             </div>
           </div>
         ))}
 
-        {loading && (
+        {/* Streaming text (appears in real-time) */}
+        {streamingText && (
+          <div className="flex justify-start">
+            <div className="max-w-[85%] rounded-xl px-4 py-3 bg-slate-800 text-slate-200 border border-slate-700">
+              <div className="text-sm whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: formatMarkdown(streamingText) }} />
+              <span className="inline-block w-1.5 h-4 bg-[#FF5A2D] animate-pulse ml-0.5" />
+            </div>
+          </div>
+        )}
+
+        {/* Tool status pills */}
+        {tools.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {tools.map((t) => (
+              <div key={t.name} className={`text-xs px-3 py-1 rounded-full ${t.status === "completed" ? "bg-green-900/30 text-green-400 border border-green-800" : "bg-slate-800 text-slate-400 border border-slate-700 animate-pulse"}`}>
+                {t.status === "completed" ? "✓" : "⟳"} {toolLabel(t.name)}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Thinking indicator */}
+        {thinking && !streamingText && (
           <div className="flex justify-start">
             <div className="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
               <div className="flex items-center gap-2 text-slate-400 text-sm">
                 <span className="inline-block w-2 h-2 bg-[#FF5A2D] rounded-full animate-pulse" />
-                Analyzing your meal...
+                {thinking}
               </div>
             </div>
           </div>
@@ -192,7 +238,7 @@ export default function LogMeal() {
       {done && (
         <div className="p-4 border-t border-slate-700">
           <button
-            onClick={() => navigate("/")}
+            onClick={() => { socketRef.current?.close(); navigate("/"); }}
             className="w-full bg-[#22C55E] text-white py-3 rounded-xl font-medium text-lg hover:bg-[#16A34A] transition-colors"
           >
             Back to Dashboard
