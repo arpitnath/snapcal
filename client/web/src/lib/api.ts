@@ -13,7 +13,6 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 
 export interface AgentResponse {
   text: string;
-  sessionId: string;
   error?: string;
 }
 
@@ -25,10 +24,10 @@ export const api = {
     });
   },
 
-  confirmMessage: async (message: string, sessionId: string): Promise<AgentResponse> => {
+  confirmMessage: async (message: string): Promise<AgentResponse> => {
     return fetchApi("/analyze/confirm", {
       method: "POST",
-      body: JSON.stringify({ message, sessionId }),
+      body: JSON.stringify({ message }),
     });
   },
 

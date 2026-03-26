@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@ifct2017/compositions':
+        specifier: ^2.0.9
+        version: 2.0.9
       better-sqlite3:
         specifier: ^12.8.0
         version: 12.8.0

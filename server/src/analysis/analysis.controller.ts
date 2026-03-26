@@ -15,12 +15,8 @@ export class AnalysisController {
 
     try {
       this.logger.log('Starting meal analysis...');
-      const result = await this.agent.analyzePhoto(body.photo);
-
-      return {
-        text: result.text,
-        sessionId: result.sessionId,
-      };
+      const result = await this.agent.analyzePhotoBlocking(body.photo);
+      return { text: result.text };
     } catch (error) {
       this.logger.error(`Analysis failed: ${error}`);
       return {
@@ -31,28 +27,15 @@ export class AnalysisController {
   }
 
   @Post('confirm')
-  async confirm(
-    @Body()
-    body: {
-      message: string;
-      sessionId: string;
-    },
-  ) {
-    if (!body.message || !body.sessionId) {
-      return { error: 'message and sessionId required' };
+  async confirm(@Body() body: { message: string }) {
+    if (!body.message) {
+      return { error: 'message required' };
     }
 
     try {
-      this.logger.log('Sending HITL answers to agent...');
-      const result = await this.agent.sendMessage(
-        body.message,
-        body.sessionId,
-      );
-
-      return {
-        text: result.text,
-        sessionId: result.sessionId,
-      };
+      this.logger.log('Sending message to agent...');
+      const result = await this.agent.sendMessageBlocking(body.message);
+      return { text: result.text };
     } catch (error) {
       this.logger.error(`Confirm failed: ${error}`);
       return {

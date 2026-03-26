@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@ifct2017/compositions": "^2.0.9",
     "better-sqlite3": "^12.8.0",
     "ifct2017": "^2.0.15"
   },

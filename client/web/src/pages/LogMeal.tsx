@@ -11,7 +11,6 @@ interface Message {
 export default function LogMeal() {
   const navigate = useNavigate();
   const [messages, setMessages] = useState<Message[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [input, setInput] = useState("");
   const [done, setDone] = useState(false);
@@ -37,7 +36,7 @@ export default function LogMeal() {
         if (result.error) {
           setMessages((prev) => [...prev, { role: "agent", text: `Error: ${result.error}` }]);
         } else {
-          setSessionId(result.sessionId);
+
           setMessages((prev) => [...prev, { role: "agent", text: result.text }]);
 
           if (result.text.toLowerCase().includes("logged") && result.text.includes("kcal")) {
@@ -58,7 +57,7 @@ export default function LogMeal() {
   }, []);
 
   const handleSend = async () => {
-    if (!input.trim() || !sessionId || loading) return;
+    if (!input.trim() || loading) return;
 
     const userMsg = input.trim();
     setInput("");
@@ -67,7 +66,7 @@ export default function LogMeal() {
     scrollToBottom();
 
     try {
-      const result: AgentResponse = await api.confirmMessage(userMsg, sessionId);
+      const result: AgentResponse = await api.confirmMessage(userMsg);
 
       if (result.error) {
         setMessages((prev) => [...prev, { role: "agent", text: `Error: ${result.error}` }]);

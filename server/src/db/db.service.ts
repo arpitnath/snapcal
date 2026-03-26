@@ -10,7 +10,7 @@ export class DbService implements OnModuleDestroy {
   constructor() {
     const dbPath =
       process.env.SNAPCAL_DB_PATH ||
-      path.join(process.env.HOME || '~', '.openclaw', 'data', 'snapcal.db');
+      path.join(process.env.HOME || '~', '.snapcal', 'data', 'snapcal.db');
 
     const dir = path.dirname(dbPath);
     if (!fs.existsSync(dir)) {

@@ -1,123 +1,92 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { execFile } from 'node:child_process';
-import * as path from 'node:path';
-import * as fs from 'node:fs';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { runAnalysis, sendMessage } from '../../../new_runtime/agent.js';
+import { getDb } from '../../../new_runtime/db/connection.js';
+import { initSchema } from '../../../new_runtime/db/schema.js';
+import type { AgentEvent, Message } from '../../../new_runtime/cortex/types.js';
 
-interface AgentResponse {
-  payloads: Array<{ text: string; mediaUrl: string | null }>;
-  meta: {
-    durationMs: number;
-    agentMeta: {
-      sessionId: string;
-      provider: string;
-      model: string;
-    };
-  };
+export interface StreamEvent {
+  type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'done' | 'error';
+  data: string;
 }
 
 @Injectable()
-export class AgentService {
+export class AgentService implements OnModuleInit {
   private readonly logger = new Logger(AgentService.name);
-  private readonly runtimeDir = path.resolve(__dirname, '..', '..', '..', 'runtime');
-  private readonly openclawBin = path.join(this.runtimeDir, 'openclaw.mjs');
 
-  async analyzePhoto(photoBase64: string): Promise<{
-    text: string;
-    sessionId: string;
-  }> {
-    // Save photo to temp file so the agent can reference it
-    const tmpDir = path.join(this.runtimeDir, 'workspace-calorie-tracker', '.tmp');
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-
-    const photoPath = path.join(tmpDir, `meal-${Date.now()}.jpg`);
-    fs.writeFileSync(photoPath, Buffer.from(photoBase64, 'base64'));
-
-    const message = `Analyze this meal photo and calculate calories for each item. Use the nutrition_lookup tool for accurate data, then log the meal with log_meal. Photo path: ${photoPath}`;
-
-    const result = await this.callAgent(message);
-    return {
-      text: result.payloads.map((p) => p.text).join('\n\n'),
-      sessionId: result.meta.agentMeta.sessionId,
-    };
+  onModuleInit() {
+    // Initialize the database on server start
+    const db = getDb();
+    initSchema(db);
+    this.logger.log('SnapCal runtime initialized');
   }
 
-  async sendMessage(
-    message: string,
-    sessionId: string,
-  ): Promise<{ text: string; sessionId: string }> {
-    const result = await this.callAgent(message, sessionId);
-    return {
-      text: result.payloads.map((p) => p.text).join('\n\n'),
-      sessionId: result.meta.agentMeta.sessionId,
-    };
-  }
+  async *analyzePhoto(photoBase64: string): AsyncGenerator<StreamEvent> {
+    this.logger.log('Starting meal analysis (streaming)...');
+    const startTime = Date.now();
 
-  private callAgent(
-    message: string,
-    sessionId?: string,
-  ): Promise<AgentResponse> {
-    return new Promise((resolve, reject) => {
-      const args = [
-        this.openclawBin,
-        'agent',
-        '--agent',
-        'calorie-tracker',
-        '-m',
-        message,
-        '--json',
-      ];
+    try {
+      const { response, events } = await runAnalysis(photoBase64, {
+        onEvent: (event: AgentEvent) => {
+          this.logger.debug(`Agent event: ${event.type}`);
+        },
+      });
 
-      if (sessionId) {
-        args.push('--session-id', sessionId);
+      // Yield accumulated events as stream events
+      for (const event of events) {
+        switch (event.type) {
+          case 'text_delta':
+            yield { type: 'text', data: event.text };
+            break;
+          case 'tool_call':
+            yield { type: 'tool_call', data: JSON.stringify({ name: event.name, round: event.round }) };
+            break;
+          case 'tool_result':
+            yield { type: 'tool_result', data: JSON.stringify({ name: event.name, success: event.success }) };
+            break;
+          case 'synthesis_start':
+            yield { type: 'thinking', data: 'Synthesizing response...' };
+            break;
+          case 'done':
+            yield { type: 'done', data: event.response };
+            break;
+        }
       }
 
-      this.logger.log(
-        `Calling agent${sessionId ? ` (session: ${sessionId.slice(0, 8)}...)` : ''}`,
-      );
+      const durationMs = Date.now() - startTime;
+      this.logger.log(`Analysis complete in ${durationMs}ms`);
+    } catch (error) {
+      this.logger.error(`Analysis failed: ${error}`);
+      yield { type: 'error', data: error instanceof Error ? error.message : String(error) };
+    }
+  }
 
-      execFile('node', args, {
-          cwd: this.runtimeDir,
-          timeout: 90000,
-          maxBuffer: 10 * 1024 * 1024,
-          env: { ...process.env, NODE_NO_WARNINGS: '1', NO_COLOR: '1' },
-        },
-        (error, stdout, stderr) => {
-          if (error) {
-            this.logger.error(`Agent error: ${error.message}`);
-            this.logger.error(`stderr: ${stderr}`);
-            reject(new Error(`Agent failed: ${error.message}`));
-            return;
-          }
+  async analyzePhotoBlocking(photoBase64: string): Promise<{ text: string }> {
+    this.logger.log('Starting meal analysis (blocking)...');
+    const startTime = Date.now();
 
-          const output = stderr || stdout;
-          try {
-            const clean = output.replace(
-              /\x1b\[[0-9;]*m/g,
-              '',
-            );
-            // Find the outermost JSON object containing "payloads"
-            const payloadsIdx = clean.indexOf('"payloads"');
-            if (payloadsIdx === -1) {
-              this.logger.error(
-                `No payloads in output (stdout=${stdout.length}b, stderr=${stderr.length}b): ${clean.slice(0, 500)}`,
-              );
-              reject(new Error('No JSON response from agent'));
-              return;
-            }
-            // Walk backwards to find the opening brace
-            let braceIdx = payloadsIdx;
-            while (braceIdx > 0 && clean[braceIdx] !== '{') braceIdx--;
-            const parsed = JSON.parse(clean.slice(braceIdx));
-            this.logger.log(
-              `Agent responded in ${parsed.meta?.durationMs}ms`,
-            );
-            resolve(parsed);
-          } catch (parseErr) {
-            this.logger.error(`Failed to parse agent response: ${output.slice(0, 500)}`);
-            reject(new Error('Failed to parse agent response'));
-          }
-        },
-      );
-    });
+    try {
+      const { response } = await runAnalysis(photoBase64);
+      const durationMs = Date.now() - startTime;
+      this.logger.log(`Analysis complete in ${durationMs}ms`);
+      return { text: response };
+    } catch (error) {
+      this.logger.error(`Analysis failed: ${error}`);
+      throw error;
+    }
+  }
+
+  async sendMessageBlocking(
+    message: string,
+    history?: Message[],
+  ): Promise<{ text: string }> {
+    this.logger.log('Sending message to agent...');
+
+    try {
+      const { response } = await sendMessage(message, { history });
+      return { text: response };
+    } catch (error) {
+      this.logger.error(`Message failed: ${error}`);
+      throw error;
+    }
   }
 }
