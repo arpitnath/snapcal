@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "cd new_runtime && npx tsc && cd .. && concurrently -n server,web -c blue,green \"cd server && pnpm start:dev\" \"cd client/web && pnpm dev\"",
+    "dev": "cd runtime && npx tsc && cd .. && concurrently -n server,web -c blue,green \"cd server && pnpm start:dev\" \"cd client/web && pnpm dev\"",
     "dev:server": "cd server && pnpm start:dev",
     "dev:web": "cd client/web && pnpm dev",
-    "build:runtime": "cd new_runtime && npx tsc",
+    "build:runtime": "cd runtime && npx tsc",
     "build:web": "cd client/web && pnpm build",
-    "reset": "cd new_runtime && npx tsc && node dist/reset.js"
+    "reset": "cd runtime && npx tsc && node dist/reset.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

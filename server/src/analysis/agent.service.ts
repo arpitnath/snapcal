@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import * as path from 'node:path';
 
-const runtimeDir = path.resolve(__dirname, '..', '..', '..', 'new_runtime', 'dist');
+const runtimeDir = path.resolve(__dirname, '..', '..', '..', 'runtime', 'dist');
 
 export type ServerMessage =
   | { type: 'text_delta'; content: string }
