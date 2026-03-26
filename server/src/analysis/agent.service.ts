@@ -1,8 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { runAnalysis, sendMessage } from '../../../new_runtime/agent.js';
-import { getDb } from '../../../new_runtime/db/connection.js';
-import { initSchema } from '../../../new_runtime/db/schema.js';
-import type { AgentEvent, Message } from '../../../new_runtime/cortex/types.js';
+import * as path from 'node:path';
+
+// Resolve new_runtime from project root (works in both ts-node and compiled dist/)
+// In ts-node (dev): __dirname = server/src/analysis
+// In compiled (prod): __dirname = server/dist/analysis
+// Both need to reach new_runtime/dist/
+const runtimeDir = path.resolve(__dirname, '..', '..', '..', 'new_runtime', 'dist');
 
 export interface StreamEvent {
   type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'done' | 'error';
@@ -12,81 +15,42 @@ export interface StreamEvent {
 @Injectable()
 export class AgentService implements OnModuleInit {
   private readonly logger = new Logger(AgentService.name);
+  private agent: any = null;
+  private dbModule: any = null;
 
-  onModuleInit() {
-    // Initialize the database on server start
-    const db = getDb();
-    initSchema(db);
-    this.logger.log('SnapCal runtime initialized');
-  }
-
-  async *analyzePhoto(photoBase64: string): AsyncGenerator<StreamEvent> {
-    this.logger.log('Starting meal analysis (streaming)...');
-    const startTime = Date.now();
-
+  async onModuleInit() {
     try {
-      const { response, events } = await runAnalysis(photoBase64, {
-        onEvent: (event: AgentEvent) => {
-          this.logger.debug(`Agent event: ${event.type}`);
-        },
-      });
+      // Dynamic import to handle ESM/CJS boundary
+      this.dbModule = await import(path.join(runtimeDir, 'db', 'connection.js'));
+      const schemaModule = await import(path.join(runtimeDir, 'db', 'schema.js'));
+      this.agent = await import(path.join(runtimeDir, 'agent.js'));
 
-      // Yield accumulated events as stream events
-      for (const event of events) {
-        switch (event.type) {
-          case 'text_delta':
-            yield { type: 'text', data: event.text };
-            break;
-          case 'tool_call':
-            yield { type: 'tool_call', data: JSON.stringify({ name: event.name, round: event.round }) };
-            break;
-          case 'tool_result':
-            yield { type: 'tool_result', data: JSON.stringify({ name: event.name, success: event.success }) };
-            break;
-          case 'synthesis_start':
-            yield { type: 'thinking', data: 'Synthesizing response...' };
-            break;
-          case 'done':
-            yield { type: 'done', data: event.response };
-            break;
-        }
-      }
-
-      const durationMs = Date.now() - startTime;
-      this.logger.log(`Analysis complete in ${durationMs}ms`);
+      const db = this.dbModule.getDb();
+      schemaModule.initSchema(db);
+      this.logger.log('SnapCal cortex runtime initialized');
     } catch (error) {
-      this.logger.error(`Analysis failed: ${error}`);
-      yield { type: 'error', data: error instanceof Error ? error.message : String(error) };
+      this.logger.error(`Failed to initialize runtime: ${error}`);
+      this.logger.error(`Runtime dir: ${runtimeDir}`);
     }
   }
 
   async analyzePhotoBlocking(photoBase64: string): Promise<{ text: string }> {
-    this.logger.log('Starting meal analysis (blocking)...');
+    if (!this.agent) throw new Error('Runtime not initialized');
+
+    this.logger.log('Starting meal analysis...');
     const startTime = Date.now();
 
-    try {
-      const { response } = await runAnalysis(photoBase64);
-      const durationMs = Date.now() - startTime;
-      this.logger.log(`Analysis complete in ${durationMs}ms`);
-      return { text: response };
-    } catch (error) {
-      this.logger.error(`Analysis failed: ${error}`);
-      throw error;
-    }
+    const { response } = await this.agent.runAnalysis(photoBase64);
+    const durationMs = Date.now() - startTime;
+    this.logger.log(`Analysis complete in ${durationMs}ms`);
+    return { text: response };
   }
 
-  async sendMessageBlocking(
-    message: string,
-    history?: Message[],
-  ): Promise<{ text: string }> {
-    this.logger.log('Sending message to agent...');
+  async sendMessageBlocking(message: string): Promise<{ text: string }> {
+    if (!this.agent) throw new Error('Runtime not initialized');
 
-    try {
-      const { response } = await sendMessage(message, { history });
-      return { text: response };
-    } catch (error) {
-      this.logger.error(`Message failed: ${error}`);
-      throw error;
-    }
+    this.logger.log('Sending message to agent...');
+    const { response } = await this.agent.sendMessage(message);
+    return { text: response };
   }
 }

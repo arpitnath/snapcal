@@ -11,7 +11,7 @@ export async function seedIfct(dbPath?: string): Promise<number> {
   const db = getDb(dbPath);
   initSchema(db);
 
-  // @ts-expect-error — ifct2017 has no type declarations
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const compositions = await import("@ifct2017/compositions").then((m: any) => m.default || m);
   await compositions.load();
 
