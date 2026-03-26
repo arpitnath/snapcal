@@ -1,46 +1,39 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { DbService } from '../db/db.service';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Meal } from '../entities/meal.entity.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { CurrentUser } from '../decorators/user.decorator.js';
+import { User } from '../entities/user.entity.js';
 
 @Controller('api/summary')
+@UseGuards(JwtAuthGuard)
 export class SummaryController {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    @InjectRepository(Meal)
+    private mealsRepository: Repository<Meal>,
+  ) {}
 
   @Get()
-  daily(@Query('date') date?: string) {
+  async daily(@CurrentUser() user: User, @Query('date') date?: string) {
     const targetDate = date || new Date().toISOString().split('T')[0];
 
-    const meals = this.db.query<{
-      id: string;
-      time: string;
-      meal_type: string;
-      items: string;
-      total_calories: number;
-      total_protein: number;
-      total_carbs: number;
-      total_fat: number;
-    }>(
-      'SELECT id, time, meal_type, items, total_calories, total_protein, total_carbs, total_fat FROM meals WHERE date = ? ORDER BY time',
-      targetDate,
-    );
+    const meals = await this.mealsRepository.find({
+      where: { userId: user.id, date: targetDate },
+      order: { time: 'ASC' },
+    });
 
-    const profile = this.db.get<{
-      daily_calorie_target: number;
-      protein_target_pct: number;
-      carbs_target_pct: number;
-      fat_target_pct: number;
-    }>('SELECT * FROM user_profile WHERE id = 1');
-
-    const target = profile?.daily_calorie_target || 2000;
-    const proteinPct = profile?.protein_target_pct || 30;
-    const carbsPct = profile?.carbs_target_pct || 40;
-    const fatPct = profile?.fat_target_pct || 30;
+    const target = user.dailyCalorieTarget || 2000;
+    const proteinPct = user.proteinTargetPct || 30;
+    const carbsPct = user.carbsTargetPct || 40;
+    const fatPct = user.fatTargetPct || 30;
 
     const totals = meals.reduce(
       (acc, m) => ({
-        calories: acc.calories + m.total_calories,
-        protein: acc.protein + m.total_protein,
-        carbs: acc.carbs + m.total_carbs,
-        fat: acc.fat + m.total_fat,
+        calories: acc.calories + Number(m.totalCalories),
+        protein: acc.protein + Number(m.totalProtein),
+        carbs: acc.carbs + Number(m.totalCarbs),
+        fat: acc.fat + Number(m.totalFat),
       }),
       { calories: 0, protein: 0, carbs: 0, fat: 0 },
     );
@@ -52,20 +45,19 @@ export class SummaryController {
     return {
       date: targetDate,
       meals: meals.map((m) => {
-        const items =
-          typeof m.items === 'string' ? JSON.parse(m.items) : m.items;
+        const items = m.items;
         const itemNames = Array.isArray(items)
-          ? items.map((i: any) => i.name).join(' + ')
+          ? items.map((i: Record<string, unknown>) => i.name).join(' + ')
           : 'unknown';
         return {
           id: m.id,
           time: m.time,
-          meal_type: m.meal_type,
+          meal_type: m.mealType,
           items_summary: itemNames,
-          calories: Math.round(m.total_calories),
-          protein: Math.round(m.total_protein * 10) / 10,
-          carbs: Math.round(m.total_carbs * 10) / 10,
-          fat: Math.round(m.total_fat * 10) / 10,
+          calories: Math.round(Number(m.totalCalories)),
+          protein: Math.round(Number(m.totalProtein) * 10) / 10,
+          carbs: Math.round(Number(m.totalCarbs) * 10) / 10,
+          fat: Math.round(Number(m.totalFat) * 10) / 10,
         };
       }),
       meal_count: meals.length,
@@ -91,32 +83,42 @@ export class SummaryController {
   }
 
   @Get('week')
-  week() {
-    const days: Array<{ date: string; calories: number; protein: number; carbs: number; fat: number; meal_count: number }> = [];
+  async week(@CurrentUser() user: User) {
+    const days: Array<{
+      date: string;
+      calories: number;
+      protein: number;
+      carbs: number;
+      fat: number;
+      meal_count: number;
+    }> = [];
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const dateStr = d.toISOString().split('T')[0];
 
-      const row = this.db.get<{
-        total_cal: number;
-        total_pro: number;
-        total_carb: number;
-        total_fat: number;
-        cnt: number;
-      }>(
-        'SELECT COALESCE(SUM(total_calories),0) as total_cal, COALESCE(SUM(total_protein),0) as total_pro, COALESCE(SUM(total_carbs),0) as total_carb, COALESCE(SUM(total_fat),0) as total_fat, COUNT(*) as cnt FROM meals WHERE date = ?',
-        dateStr,
+      const meals = await this.mealsRepository.find({
+        where: { userId: user.id, date: dateStr },
+      });
+
+      const totals = meals.reduce(
+        (acc, m) => ({
+          calories: acc.calories + Number(m.totalCalories),
+          protein: acc.protein + Number(m.totalProtein),
+          carbs: acc.carbs + Number(m.totalCarbs),
+          fat: acc.fat + Number(m.totalFat),
+        }),
+        { calories: 0, protein: 0, carbs: 0, fat: 0 },
       );
 
       days.push({
         date: dateStr,
-        calories: Math.round(row?.total_cal || 0),
-        protein: Math.round((row?.total_pro || 0) * 10) / 10,
-        carbs: Math.round((row?.total_carb || 0) * 10) / 10,
-        fat: Math.round((row?.total_fat || 0) * 10) / 10,
-        meal_count: row?.cnt || 0,
+        calories: Math.round(totals.calories),
+        protein: Math.round(totals.protein * 10) / 10,
+        carbs: Math.round(totals.carbs * 10) / 10,
+        fat: Math.round(totals.fat * 10) / 10,
+        meal_count: meals.length,
       });
     }
 

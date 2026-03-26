@@ -2,14 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { Cortex, AgentLoop, ToolRegistry, ResilientCortex } from "./cortex/index.js";
 import type { AgentEvent, Message, ToolDefinition, CortexConfig } from "./cortex/types.js";
-import { snapcalTools } from "./tools/index.js";
-import { getDb } from "./db/connection.js";
-import { initSchema } from "./db/schema.js";
+import { snapcalTools, setDbAdapter } from "./tools/index.js";
+import type { DbAdapter } from "./tools/index.js";
 import { SNAPCAL_SYSTEM_PROMPT } from "./prompt.js";
-
-// Initialize database on first import
-const db = getDb();
-initSchema(db);
 
 function buildCortexConfig(): CortexConfig {
   const provider = (process.env.SNAPCAL_PROVIDER || "anthropic") as CortexConfig["provider"];
@@ -72,12 +67,17 @@ export interface AnalysisOptions {
   history?: Message[];
   onEvent?: (event: AgentEvent) => void;
   signal?: AbortSignal;
+  dbAdapter?: DbAdapter;
 }
 
 export async function runAnalysis(
   photoBase64: string,
   options: AnalysisOptions = {},
 ): Promise<{ response: string; events: AgentEvent[] }> {
+  if (options.dbAdapter) {
+    setDbAdapter(options.dbAdapter);
+  }
+
   const { cortex, registry } = ensureInitialized();
 
   // Save photo to temp file
@@ -123,6 +123,10 @@ export async function sendMessage(
   message: string,
   options: AnalysisOptions = {},
 ): Promise<{ response: string; events: AgentEvent[] }> {
+  if (options.dbAdapter) {
+    setDbAdapter(options.dbAdapter);
+  }
+
   const { cortex, registry } = ensureInitialized();
 
   const messages: Message[] = [

@@ -1,4 +1,4 @@
-import { getDb } from "../db/connection.js";
+import { getDbAdapter } from "./db-adapter.js";
 
 export const myMealsTool = {
   name: "my_meals",
@@ -16,6 +16,44 @@ export const myMealsTool = {
   },
   async execute(_callId: string, args: Record<string, unknown>, _signal: AbortSignal) {
     const action = String(args.action ?? "");
+    const adapter = getDbAdapter();
+
+    if (adapter) {
+      // PostgreSQL path
+      if (action === "lookup") {
+        const query = String(args.query ?? "") || null;
+        const typeFilter = String(args.type ?? "all");
+        const results = await adapter.memoryLookup(typeFilter, query);
+        return JSON.stringify({
+          action: "lookup",
+          matches: results.map((r) => ({
+            id: r.id, type: r.type, name: r.name,
+            data: r.data,
+            frequency: r.frequency, last_used: r.lastUsed || r.last_used,
+          })),
+          count: results.length,
+        });
+      }
+
+      if (action === "save") {
+        const name = String(args.name ?? "");
+        const type = String(args.type ?? "");
+        const data = args.data ? JSON.parse(String(args.data)) : {};
+        const result = await adapter.memorySave(type, name, data);
+        return JSON.stringify({
+          action: (result as any).frequency > 1 ? "updated" : "saved",
+          id: (result as any).id,
+          name,
+          type,
+          frequency: (result as any).frequency,
+        });
+      }
+
+      return JSON.stringify({ error: "Invalid action. Use 'lookup' or 'save'." });
+    }
+
+    // SQLite fallback
+    const { getDb } = await import("../db/connection.js");
     const db = getDb();
 
     if (action === "lookup") {
