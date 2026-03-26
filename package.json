@@ -7,7 +7,8 @@
     "dev:server": "cd server && pnpm start:dev",
     "dev:web": "cd client/web && pnpm dev",
     "build:runtime": "cd new_runtime && npx tsc",
-    "build:web": "cd client/web && pnpm build"
+    "build:web": "cd client/web && pnpm build",
+    "reset": "cd new_runtime && npx tsc && node dist/reset.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
