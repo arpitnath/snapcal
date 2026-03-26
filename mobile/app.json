@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "SnapCal",
+    "slug": "snapcal",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "snapcal",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ai.snapcal.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "SnapCal needs camera access to photograph your meals for calorie analysis",
+        "NSPhotoLibraryUsageDescription": "SnapCal needs photo library access to select meal photos for analysis"
+      }
+    },
+    "android": {
+      "package": "ai.snapcal.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png"
+      },
+      "permissions": ["CAMERA"]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SnapCal needs camera access to photograph your meals"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
