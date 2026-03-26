@@ -1,5 +1,5 @@
-import type { AnalysisResult, DailySummary, Meal, UserProfile, WeekSummary } from "./types";
-import { mockAnalysis, mockMeals, mockProfile, mockSummary, mockWeekSummary } from "./mock-data";
+import type { DailySummary, Meal, UserProfile, WeekSummary } from "./types";
+import { mockMeals, mockProfile, mockSummary, mockWeekSummary } from "./mock-data";
 
 const BASE = "http://localhost:3000/api";
 
@@ -11,24 +11,25 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface AgentResponse {
+  text: string;
+  sessionId: string;
+  error?: string;
+}
+
 export const api = {
-  analyze: async (photo: string): Promise<AnalysisResult> => {
-    try {
-      return await fetchApi("/analyze", { method: "POST", body: JSON.stringify({ photo }) });
-    } catch {
-      return mockAnalysis;
-    }
+  analyze: async (photoBase64: string): Promise<AgentResponse> => {
+    return fetchApi("/analyze", {
+      method: "POST",
+      body: JSON.stringify({ photo: photoBase64 }),
+    });
   },
 
-  confirmMeal: async (items: AnalysisResult["items"], mealType?: string, hitlAnswers?: Record<string, string>) => {
-    try {
-      return await fetchApi("/analyze/confirm", {
-        method: "POST",
-        body: JSON.stringify({ items, meal_type: mealType, hitl_answers: hitlAnswers }),
-      });
-    } catch {
-      return { status: "logged", meal_id: "mock-" + Date.now() };
-    }
+  confirmMessage: async (message: string, sessionId: string): Promise<AgentResponse> => {
+    return fetchApi("/analyze/confirm", {
+      method: "POST",
+      body: JSON.stringify({ message, sessionId }),
+    });
   },
 
   getMeals: async (date?: string): Promise<Meal[]> => {
