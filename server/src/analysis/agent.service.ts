@@ -1,5 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, DataSource } from 'typeorm';
 import * as path from 'node:path';
+import { Meal } from '../entities/meal.entity.js';
+import { UserMemory } from '../entities/memory.entity.js';
+import { NutritionItem } from '../entities/nutrition-item.entity.js';
+import { User } from '../entities/user.entity.js';
 
 const runtimeDir = path.resolve(__dirname, '..', '..', '..', 'runtime', 'dist');
 
@@ -13,27 +19,106 @@ export type ServerMessage =
 @Injectable()
 export class AgentService implements OnModuleInit {
   private readonly logger = new Logger(AgentService.name);
-  private agent: any = null;
+  private agentModule: any = null;
+
+  constructor(
+    private dataSource: DataSource,
+    @InjectRepository(Meal) private mealsRepo: Repository<Meal>,
+    @InjectRepository(UserMemory) private memoryRepo: Repository<UserMemory>,
+    @InjectRepository(NutritionItem) private nutritionRepo: Repository<NutritionItem>,
+    @InjectRepository(User) private usersRepo: Repository<User>,
+  ) {}
 
   async onModuleInit() {
     try {
-      const dbModule = await import(path.join(runtimeDir, 'db', 'connection.js'));
-      const schemaModule = await import(path.join(runtimeDir, 'db', 'schema.js'));
-      this.agent = await import(path.join(runtimeDir, 'agent.js'));
-
-      const db = dbModule.getDb();
-      schemaModule.initSchema(db);
-      this.logger.log('SnapCal cortex runtime initialized');
+      this.agentModule = await import(path.join(runtimeDir, 'agent.js'));
+      this.logger.log('SnapCal cortex runtime loaded');
     } catch (error) {
-      this.logger.error(`Failed to initialize runtime: ${error}`);
+      this.logger.error(`Failed to load runtime: ${error}`);
     }
+  }
+
+  buildDbAdapter(userId: string) {
+    return {
+      // Nutrition lookup — shared table, no userId filter
+      nutritionQuery: async (source: string, foodName: string) => {
+        const exact = await this.nutritionRepo
+          .createQueryBuilder('n')
+          .where('n.source = :source', { source })
+          .andWhere('LOWER(n.food_name) = LOWER(:foodName)', { foodName })
+          .getOne();
+        if (exact) return exact;
+
+        return this.nutritionRepo
+          .createQueryBuilder('n')
+          .where('n.source = :source', { source })
+          .andWhere('(LOWER(n.food_name) LIKE LOWER(:pattern) OR LOWER(n.tags) LIKE LOWER(:pattern))', {
+            pattern: `%${foodName}%`,
+          })
+          .getOne();
+      },
+
+      // Log meal — scoped to userId
+      insertMeal: async (meal: Partial<Meal>) => {
+        const entity = this.mealsRepo.create({ ...meal, userId });
+        return this.mealsRepo.save(entity);
+      },
+
+      // Query meals — scoped to userId
+      getMealsByDate: async (date: string) => {
+        return this.mealsRepo.find({
+          where: { userId, date },
+          order: { time: 'ASC' },
+        });
+      },
+
+      // Get user profile/targets
+      getUserProfile: async () => {
+        return this.usersRepo.findOne({ where: { id: userId } });
+      },
+
+      // Memory lookup — scoped to userId
+      memoryLookup: async (type: string | null, query: string | null) => {
+        const qb = this.memoryRepo.createQueryBuilder('m').where('m.user_id = :userId', { userId });
+        if (type && type !== 'all') qb.andWhere('m.type = :type', { type });
+        if (query) {
+          qb.andWhere('(LOWER(m.name) LIKE LOWER(:q) OR CAST(m.data AS TEXT) LIKE LOWER(:q))', {
+            q: `%${query}%`,
+          });
+        }
+        qb.orderBy('m.frequency', 'DESC').addOrderBy('m.updated_at', 'DESC').limit(20);
+        return qb.getMany();
+      },
+
+      // Memory save — scoped to userId
+      memorySave: async (type: string, name: string, data: Record<string, unknown>) => {
+        const existing = await this.memoryRepo.findOne({
+          where: { userId, type, name },
+        });
+        if (existing) {
+          existing.data = data;
+          existing.frequency += 1;
+          existing.lastUsed = new Date();
+          return this.memoryRepo.save(existing);
+        }
+        const entity = this.memoryRepo.create({
+          userId,
+          type,
+          name,
+          data,
+          lastUsed: new Date(),
+        });
+        return this.memoryRepo.save(entity);
+      },
+    };
   }
 
   async analyzePhotoStreaming(
     photoBase64: string,
+    userId: string,
     emit: (event: ServerMessage) => void,
   ): Promise<void> {
-    if (!this.agent) {
+    if (!this.agentModule) {
       emit({ type: 'error', message: 'Runtime not initialized' });
       return;
     }
@@ -42,7 +127,9 @@ export class AgentService implements OnModuleInit {
     emit({ type: 'thinking', status: 'Analyzing your meal...' });
 
     try {
-      const { response } = await this.agent.runAnalysis(photoBase64, {
+      const dbAdapter = this.buildDbAdapter(userId);
+      const { response } = await this.agentModule.runAnalysis(photoBase64, {
+        dbAdapter,
         onEvent: (event: any) => {
           switch (event.type) {
             case 'text_delta':
@@ -78,9 +165,10 @@ export class AgentService implements OnModuleInit {
 
   async sendMessageStreaming(
     message: string,
+    userId: string,
     emit: (event: ServerMessage) => void,
   ): Promise<void> {
-    if (!this.agent) {
+    if (!this.agentModule) {
       emit({ type: 'error', message: 'Runtime not initialized' });
       return;
     }
@@ -88,7 +176,9 @@ export class AgentService implements OnModuleInit {
     emit({ type: 'thinking', status: 'Processing...' });
 
     try {
-      const { response } = await this.agent.sendMessage(message, {
+      const dbAdapter = this.buildDbAdapter(userId);
+      const { response } = await this.agentModule.sendMessage(message, {
+        dbAdapter,
         onEvent: (event: any) => {
           switch (event.type) {
             case 'text_delta':
@@ -116,16 +206,18 @@ export class AgentService implements OnModuleInit {
     }
   }
 
-  // Keep blocking methods as REST fallback
-  async analyzePhotoBlocking(photoBase64: string): Promise<{ text: string }> {
-    if (!this.agent) throw new Error('Runtime not initialized');
-    const { response } = await this.agent.runAnalysis(photoBase64);
+  // REST fallback methods
+  async analyzePhotoBlocking(photoBase64: string, userId: string): Promise<{ text: string }> {
+    if (!this.agentModule) throw new Error('Runtime not initialized');
+    const dbAdapter = this.buildDbAdapter(userId);
+    const { response } = await this.agentModule.runAnalysis(photoBase64, { dbAdapter });
     return { text: response };
   }
 
-  async sendMessageBlocking(message: string): Promise<{ text: string }> {
-    if (!this.agent) throw new Error('Runtime not initialized');
-    const { response } = await this.agent.sendMessage(message);
+  async sendMessageBlocking(message: string, userId: string): Promise<{ text: string }> {
+    if (!this.agentModule) throw new Error('Runtime not initialized');
+    const dbAdapter = this.buildDbAdapter(userId);
+    const { response } = await this.agentModule.sendMessage(message, { dbAdapter });
     return { text: response };
   }
 }

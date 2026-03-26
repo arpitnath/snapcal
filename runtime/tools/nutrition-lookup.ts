@@ -1,9 +1,26 @@
-import { getDb } from "../db/connection.js";
+import { getDbAdapter } from "./db-adapter.js";
 import {
   applyAdjustments,
   type CookingMethod,
   type PreparationStyle,
 } from "../data/cooking-adjustments.js";
+
+// SQLite fallback
+function sqliteLookup(foodName: string, source: string): Record<string, unknown> | undefined {
+  try {
+    const { getDb } = require("../db/connection.js");
+    const db = getDb();
+    const match = db
+      .prepare("SELECT * FROM nutrition_db WHERE source = ? AND LOWER(food_name) = LOWER(?) LIMIT 1")
+      .get(source, foodName) as Record<string, unknown> | undefined;
+    if (match) return match;
+    return db
+      .prepare("SELECT * FROM nutrition_db WHERE source = ? AND (LOWER(food_name) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?)) LIMIT 1")
+      .get(source, `%${foodName}%`, `%${foodName}%`) as Record<string, unknown> | undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export const nutritionLookupTool = {
   name: "nutrition_lookup",
@@ -25,22 +42,17 @@ export const nutritionLookupTool = {
     const cookingMethod = args.cooking_method ? String(args.cooking_method) as CookingMethod : undefined;
     const prepStyle = args.preparation_style ? String(args.preparation_style) as PreparationStyle : undefined;
 
-    const db = getDb();
+    const adapter = getDbAdapter();
     const sources = ["custom", "indb", "ifct"];
-    let match: Record<string, unknown> | undefined;
+    let match: Record<string, unknown> | null | undefined = null;
     let matchSource = "estimated";
 
     for (const source of sources) {
-      match = db
-        .prepare("SELECT * FROM nutrition_db WHERE source = ? AND LOWER(food_name) = LOWER(?) LIMIT 1")
-        .get(source, foodName) as Record<string, unknown> | undefined;
-
-      if (!match) {
-        match = db
-          .prepare("SELECT * FROM nutrition_db WHERE source = ? AND (LOWER(food_name) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?)) LIMIT 1")
-          .get(source, `%${foodName}%`, `%${foodName}%`) as Record<string, unknown> | undefined;
+      if (adapter) {
+        match = await adapter.nutritionQuery(source, foodName);
+      } else {
+        match = sqliteLookup(foodName, source);
       }
-
       if (match) { matchSource = source; break; }
     }
 
@@ -52,11 +64,17 @@ export const nutritionLookupTool = {
       });
     }
 
+    const caloriesKey = match.caloriesPer100g !== undefined ? "caloriesPer100g" : "calories_per_100g";
+    const proteinKey = match.proteinPer100g !== undefined ? "proteinPer100g" : "protein_per_100g";
+    const carbsKey = match.carbsPer100g !== undefined ? "carbsPer100g" : "carbs_per_100g";
+    const fatKey = match.fatPer100g !== undefined ? "fatPer100g" : "fat_per_100g";
+    const nameKey = match.foodName !== undefined ? "foodName" : "food_name";
+
     const per100g = {
-      calories: Number(match.calories_per_100g) || 0,
-      protein: Number(match.protein_per_100g) || 0,
-      carbs: Number(match.carbs_per_100g) || 0,
-      fat: Number(match.fat_per_100g) || 0,
+      calories: Number(match[caloriesKey]) || 0,
+      protein: Number(match[proteinKey]) || 0,
+      carbs: Number(match[carbsKey]) || 0,
+      fat: Number(match[fatKey]) || 0,
     };
 
     const scale = quantityGrams / 100;
@@ -67,7 +85,7 @@ export const nutritionLookupTool = {
     if (prepStyle && prepStyle !== "homemade") adjustments.push(`style: ${prepStyle} (+${Math.round((adjustedKcal / (baseKcal || 1) - 1) * 100)}%)`);
 
     return JSON.stringify({
-      food_name: foodName, matched_to: match.food_name, source: matchSource,
+      food_name: foodName, matched_to: match[nameKey], source: matchSource,
       per_100g: per100g,
       actual: {
         calories: adjustedKcal,
