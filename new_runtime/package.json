@@ -1,0 +1,16 @@
+{
+  "name": "@snapcal/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^12.8.0",
+    "ifct2017": "^2.0.15"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.8",
+    "@types/node": "^22.0.0",
+    "exceljs": "^4.4.0",
+    "typescript": "^5.9.0"
+  }
+}
