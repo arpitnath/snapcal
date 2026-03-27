@@ -54,8 +54,9 @@ export class LogMealTool implements SnapCalTool {
     args: Record<string, unknown>,
   ): Promise<string> {
     const items = args.items as Array<Record<string, unknown>>;
-    const mealType = args.meal_type ? String(args.meal_type) : null;
-    const photoPath = args.photo_path ? String(args.photo_path) : null;
+    const mealType = typeof args.meal_type === 'string' ? args.meal_type : null;
+    const photoPath =
+      typeof args.photo_path === 'string' ? args.photo_path : null;
     const confidence = args.confidence ? Number(args.confidence) : null;
 
     const now = new Date();
@@ -84,7 +85,7 @@ export class LogMealTool implements SnapCalTool {
       time,
       mealType,
       photoPath,
-      items: items as Meal['items'],
+      items: items,
       totalCalories: Math.round(totals.calories),
       totalProtein: Math.round(totals.protein * 10) / 10,
       totalCarbs: Math.round(totals.carbs * 10) / 10,

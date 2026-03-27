@@ -21,7 +21,8 @@ export class AnthropicProvider implements AnalysisProvider {
     this.client = new Anthropic({
       apiKey: configService.get<string>('ANTHROPIC_API_KEY'),
     });
-    this.model = configService.get<string>('SNAPCAL_MODEL') || 'claude-sonnet-4-6';
+    this.model =
+      configService.get<string>('SNAPCAL_MODEL') || 'claude-sonnet-4-6';
   }
 
   async runAgentLoop(
@@ -52,7 +53,9 @@ export class AnthropicProvider implements AnalysisProvider {
       stream.on('text', (text) => {
         if (!firstTokenTime) {
           firstTokenTime = Date.now();
-          this.logger.log(`[${this.model}] first_token: ${firstTokenTime - startTime}ms`);
+          this.logger.log(
+            `[${this.model}] first_token: ${firstTokenTime - startTime}ms`,
+          );
         }
         onEvent({ type: 'text_delta', text });
       });
@@ -70,13 +73,19 @@ export class AnthropicProvider implements AnalysisProvider {
         (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
       );
 
-      this.logger.log(`[${this.model}] round ${round + 1}: ${Date.now() - roundStart}ms | tools: ${toolBlocks.length}`);
+      this.logger.log(
+        `[${this.model}] round ${round + 1}: ${Date.now() - roundStart}ms | tools: ${toolBlocks.length}`,
+      );
       if (response.stop_reason !== 'tool_use') break;
 
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
 
       for (const block of toolBlocks) {
-        onEvent({ type: 'tool_call', name: block.name, args: block.input as Record<string, unknown> });
+        onEvent({
+          type: 'tool_call',
+          name: block.name,
+          args: block.input as Record<string, unknown>,
+        });
 
         try {
           const result = await executeTool(
@@ -84,7 +93,12 @@ export class AnthropicProvider implements AnalysisProvider {
             block.input as Record<string, unknown>,
             signal,
           );
-          onEvent({ type: 'tool_result', name: block.name, result, success: true });
+          onEvent({
+            type: 'tool_result',
+            name: block.name,
+            result,
+            success: true,
+          });
           toolResults.push({
             type: 'tool_result',
             tool_use_id: block.id,
@@ -92,7 +106,12 @@ export class AnthropicProvider implements AnalysisProvider {
           });
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
-          onEvent({ type: 'tool_result', name: block.name, result: errMsg, success: false });
+          onEvent({
+            type: 'tool_result',
+            name: block.name,
+            result: errMsg,
+            success: false,
+          });
           toolResults.push({
             type: 'tool_result',
             tool_use_id: block.id,
@@ -105,7 +124,9 @@ export class AnthropicProvider implements AnalysisProvider {
       anthropicMessages.push({ role: 'user', content: toolResults });
     }
 
-    this.logger.log(`[${this.model}] total: ${Date.now() - startTime}ms | first_token: ${firstTokenTime ? firstTokenTime - startTime : 'n/a'}ms`);
+    this.logger.log(
+      `[${this.model}] total: ${Date.now() - startTime}ms | first_token: ${firstTokenTime ? firstTokenTime - startTime : 'n/a'}ms`,
+    );
     onEvent({ type: 'done', response: finalText });
     return finalText;
   }
@@ -128,7 +149,7 @@ export class AnthropicProvider implements AnalysisProvider {
           ],
         };
       }
-      return { role: msg.role as 'user' | 'assistant', content: msg.content };
+      return { role: msg.role, content: msg.content };
     });
   }
 

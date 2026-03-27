@@ -65,7 +65,9 @@ export class OpenAIProvider implements AnalysisProvider {
         if (delta?.content) {
           if (!firstTokenTime) {
             firstTokenTime = Date.now();
-            this.logger.log(`[${this.model}] first_token: ${firstTokenTime - startTime}ms`);
+            this.logger.log(
+              `[${this.model}] first_token: ${firstTokenTime - startTime}ms`,
+            );
           }
           content += delta.content;
           onEvent({ type: 'text_delta', text: delta.content });
@@ -83,7 +85,8 @@ export class OpenAIProvider implements AnalysisProvider {
             } else {
               if (tc.id) existing.id = tc.id;
               if (tc.function?.name) existing.name += tc.function.name;
-              if (tc.function?.arguments) existing.args += tc.function.arguments;
+              if (tc.function?.arguments)
+                existing.args += tc.function.arguments;
             }
           }
         }
@@ -91,7 +94,9 @@ export class OpenAIProvider implements AnalysisProvider {
 
       finalText = content || finalText;
 
-      this.logger.log(`[${this.model}] round ${round + 1}: ${Date.now() - roundStart}ms | tools: ${pendingToolCalls.size}`);
+      this.logger.log(
+        `[${this.model}] round ${round + 1}: ${Date.now() - roundStart}ms | tools: ${pendingToolCalls.size}`,
+      );
       if (finishReason !== 'tool_calls' || pendingToolCalls.size === 0) break;
 
       // Add assistant message with tool calls
@@ -113,7 +118,7 @@ export class OpenAIProvider implements AnalysisProvider {
       for (const tc of toolCalls) {
         let args: Record<string, unknown> = {};
         try {
-          args = JSON.parse(tc.function.arguments);
+          args = JSON.parse(tc.function.arguments) as Record<string, unknown>;
         } catch {
           args = {};
         }
@@ -122,7 +127,12 @@ export class OpenAIProvider implements AnalysisProvider {
 
         try {
           const result = await executeTool(tc.function.name, args, signal);
-          onEvent({ type: 'tool_result', name: tc.function.name, result, success: true });
+          onEvent({
+            type: 'tool_result',
+            name: tc.function.name,
+            result,
+            success: true,
+          });
           oaiMessages.push({
             role: 'tool',
             tool_call_id: tc.id,
@@ -130,7 +140,12 @@ export class OpenAIProvider implements AnalysisProvider {
           });
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
-          onEvent({ type: 'tool_result', name: tc.function.name, result: errMsg, success: false });
+          onEvent({
+            type: 'tool_result',
+            name: tc.function.name,
+            result: errMsg,
+            success: false,
+          });
           oaiMessages.push({
             role: 'tool',
             tool_call_id: tc.id,
@@ -140,7 +155,9 @@ export class OpenAIProvider implements AnalysisProvider {
       }
     }
 
-    this.logger.log(`[${this.model}] total: ${Date.now() - startTime}ms | first_token: ${firstTokenTime ? firstTokenTime - startTime : 'n/a'}ms`);
+    this.logger.log(
+      `[${this.model}] total: ${Date.now() - startTime}ms | first_token: ${firstTokenTime ? firstTokenTime - startTime : 'n/a'}ms`,
+    );
     onEvent({ type: 'done', response: finalText });
     return finalText;
   }
@@ -175,9 +192,7 @@ export class OpenAIProvider implements AnalysisProvider {
     return result;
   }
 
-  private buildTools(
-    tools: ToolDefinition[],
-  ): OpenAI.ChatCompletionTool[] {
+  private buildTools(tools: ToolDefinition[]): OpenAI.ChatCompletionTool[] {
     return tools.map((t) => ({
       type: 'function' as const,
       function: {

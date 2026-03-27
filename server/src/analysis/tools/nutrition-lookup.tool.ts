@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NutritionItem } from '../../entities/nutrition-item.entity.js';
-import type { SnapCalTool } from './tool.interface.js';
+import { argStr, argNum, type SnapCalTool } from './tool.interface.js';
 import {
   applyAdjustments,
   type CookingMethod,
@@ -48,13 +48,13 @@ export class NutritionLookupTool implements SnapCalTool {
     _userId: string,
     args: Record<string, unknown>,
   ): Promise<string> {
-    const foodName = String(args.food_name ?? '');
-    const quantityGrams = Number(args.quantity_grams ?? 0);
+    const foodName = argStr(args.food_name);
+    const quantityGrams = argNum(args.quantity_grams);
     const cookingMethod = args.cooking_method
-      ? (String(args.cooking_method) as CookingMethod)
+      ? (argStr(args.cooking_method) as CookingMethod)
       : undefined;
     const prepStyle = args.preparation_style
-      ? (String(args.preparation_style) as PreparationStyle)
+      ? (argStr(args.preparation_style) as PreparationStyle)
       : undefined;
 
     const sources = ['custom', 'indb', 'ifct'];
@@ -108,7 +108,11 @@ export class NutritionLookupTool implements SnapCalTool {
     const adjustedKcal = applyAdjustments(baseKcal, cookingMethod, prepStyle);
 
     const adjustments: string[] = [];
-    if (cookingMethod && cookingMethod !== 'boiled' && cookingMethod !== 'steamed')
+    if (
+      cookingMethod &&
+      cookingMethod !== 'boiled' &&
+      cookingMethod !== 'steamed'
+    )
       adjustments.push(`cooking: ${cookingMethod}`);
     if (prepStyle && prepStyle !== 'homemade')
       adjustments.push(

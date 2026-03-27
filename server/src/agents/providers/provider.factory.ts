@@ -15,7 +15,8 @@ export class ProviderFactory {
   ) {}
 
   getProvider(): AnalysisProvider {
-    const provider = this.configService.get<string>('SNAPCAL_PROVIDER') || 'anthropic';
+    const provider =
+      this.configService.get<string>('SNAPCAL_PROVIDER') || 'anthropic';
 
     switch (provider) {
       case 'anthropic':

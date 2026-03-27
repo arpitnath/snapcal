@@ -30,8 +30,7 @@ export class DailySummaryTool implements SnapCalTool {
     userId: string,
     args: Record<string, unknown>,
   ): Promise<string> {
-    const date =
-      String(args.date ?? '') || new Date().toISOString().split('T')[0];
+    const date = String(args.date) || new Date().toISOString().split('T')[0];
 
     const meals = await this.mealsRepo.find({
       where: { userId, date },

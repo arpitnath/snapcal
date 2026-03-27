@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserMemory } from '../../entities/memory.entity.js';
-import type { SnapCalTool } from './tool.interface.js';
+import { argStr, type SnapCalTool } from './tool.interface.js';
 
 @Injectable()
 export class MyMealsTool implements SnapCalTool {
@@ -14,12 +14,14 @@ export class MyMealsTool implements SnapCalTool {
     properties: {
       action: {
         type: 'string',
-        description: "Action: 'lookup' to search memory, 'save' to store new pattern",
+        description:
+          "Action: 'lookup' to search memory, 'save' to store new pattern",
       },
       query: { type: 'string', description: 'Search term for lookup' },
       type: {
         type: 'string',
-        description: "Memory type: 'vessel', 'meal', 'cooking_default', or 'all'",
+        description:
+          "Memory type: 'vessel', 'meal', 'cooking_default', or 'all'",
       },
       name: {
         type: 'string',
@@ -42,17 +44,18 @@ export class MyMealsTool implements SnapCalTool {
     userId: string,
     args: Record<string, unknown>,
   ): Promise<string> {
-    const action = String(args.action ?? '');
+    const action = argStr(args.action);
 
     if (action === 'lookup') {
-      const query = String(args.query ?? '') || null;
-      const typeFilter = String(args.type ?? 'all');
+      const query = argStr(args.query) || null;
+      const typeFilter = argStr(args.type, 'all');
 
       const qb = this.memoryRepo
         .createQueryBuilder('m')
         .where('m.user_id = :userId', { userId });
 
-      if (typeFilter !== 'all') qb.andWhere('m.type = :type', { type: typeFilter });
+      if (typeFilter !== 'all')
+        qb.andWhere('m.type = :type', { type: typeFilter });
       if (query) {
         qb.andWhere(
           '(LOWER(m.name) LIKE LOWER(:q) OR CAST(m.data AS TEXT) LIKE LOWER(:q))',
@@ -79,9 +82,10 @@ export class MyMealsTool implements SnapCalTool {
     }
 
     if (action === 'save') {
-      const name = String(args.name ?? '');
-      const type = String(args.type ?? '');
-      const data = args.data ? JSON.parse(String(args.data)) : {};
+      const name = argStr(args.name);
+      const type = argStr(args.type);
+      const rawData = argStr(args.data, '{}');
+      const data = JSON.parse(rawData) as Record<string, unknown>;
 
       const existing = await this.memoryRepo.findOne({
         where: { userId, type, name },
