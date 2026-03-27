@@ -46,7 +46,7 @@ export default function CameraScreen() {
     });
     if (result?.base64) {
       setPhoto(result.uri);
-      navigateToResult(result.base64);
+      navigateToResult(result.base64, result.uri);
     }
   }
 
@@ -58,13 +58,14 @@ export default function CameraScreen() {
     });
     if (!result.canceled && result.assets[0]?.base64) {
       setPhoto(result.assets[0].uri);
-      navigateToResult(result.assets[0].base64);
+      navigateToResult(result.assets[0].base64, result.assets[0].uri);
     }
   }
 
-  function navigateToResult(base64: string) {
+  function navigateToResult(base64: string, uri: string) {
     setSending(true);
     (global as any).__snapcal_photo = base64;
+    (global as any).__snapcal_photo_uri = uri;
     router.push("/result");
   }
 
