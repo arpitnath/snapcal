@@ -9,7 +9,7 @@ import type {
   ToolExecutorFn,
 } from '../types.js';
 
-const MODEL_NAME = 'gemini-3-flash-preview';
+const MODEL_NAME = 'gemini-2.5-flash';
 const MAX_TOOL_ROUNDS = 5;
 
 @Injectable()
@@ -190,10 +190,14 @@ export class GeminiVisionProvider implements AnalysisProvider {
     systemPrompt: string,
     tools: ToolDefinition[],
   ): Record<string, unknown> {
+    const thinkingConfig = MODEL_NAME.includes('3-flash')
+      ? { thinkingLevel: 'MINIMAL' }
+      : { thinkingBudget: 0 };
+
     const config: Record<string, unknown> = {
       temperature: 1,
       topP: 0.95,
-      thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      thinkingConfig,
       responseMimeType: 'application/json',
       systemInstruction: [{ text: systemPrompt }],
     };
