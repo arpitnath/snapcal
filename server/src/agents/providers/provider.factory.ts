@@ -4,6 +4,7 @@ import type { AnalysisProvider } from './provider.interface.js';
 import { AnthropicProvider } from './anthropic.provider.js';
 import { OpenAIProvider } from './openai.provider.js';
 import { OpenAIRealtimeProvider } from './openai-realtime.provider.js';
+import { GeminiVisionProvider } from './gemini-vision.provider.js';
 
 @Injectable()
 export class ProviderFactory {
@@ -12,6 +13,7 @@ export class ProviderFactory {
     private readonly anthropic: AnthropicProvider,
     private readonly openai: OpenAIProvider,
     private readonly openaiRealtime: OpenAIRealtimeProvider,
+    private readonly geminiVision: GeminiVisionProvider,
   ) {}
 
   getProvider(): AnalysisProvider {
@@ -25,6 +27,8 @@ export class ProviderFactory {
         return this.openai;
       case 'openai-realtime':
         return this.openaiRealtime;
+      case 'gemini-vision':
+        return this.geminiVision;
       default:
         return this.anthropic;
     }

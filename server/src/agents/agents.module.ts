@@ -4,6 +4,7 @@ import { AgentService } from './agent.service.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
 import { OpenAIProvider } from './providers/openai.provider.js';
 import { OpenAIRealtimeProvider } from './providers/openai-realtime.provider.js';
+import { GeminiVisionProvider } from './providers/gemini-vision.provider.js';
 import { ProviderFactory } from './providers/provider.factory.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { ProviderFactory } from './providers/provider.factory.js';
     AnthropicProvider,
     OpenAIProvider,
     OpenAIRealtimeProvider,
+    GeminiVisionProvider,
     ProviderFactory,
     AgentService,
   ],
