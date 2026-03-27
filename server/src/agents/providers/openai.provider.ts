@@ -21,7 +21,7 @@ export class OpenAIProvider implements AnalysisProvider {
     this.client = new OpenAI({
       apiKey: configService.get<string>('OPENAI_API_KEY'),
     });
-    this.model = configService.get<string>('SNAPCAL_MODEL') || 'gpt-5.4-mini';
+    this.model = configService.get<string>('OPENAI_MODEL') || 'gpt-5.4-mini';
   }
 
   async runAgentLoop(

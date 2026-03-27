@@ -44,4 +44,26 @@ export function validateFoodIdentification(
   };
 }
 
+// Enriched result — identification + macros from DB
+export interface EnrichedFoodItem extends IdentifiedFoodItem {
+  matched_to: string | null;
+  source: 'ifct' | 'indb' | 'custom' | 'estimated';
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+export interface AnalysisResult {
+  meal_summary: string;
+  items: EnrichedFoodItem[];
+  total_calories: number;
+  total_protein_g: number;
+  total_carbs_g: number;
+  total_fat_g: number;
+  scale_references_used: string;
+  needs_clarification: boolean;
+  clarification_questions: string[];
+}
+
 export { FoodIdentificationResultSchema, IdentifiedFoodItemSchema };

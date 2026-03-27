@@ -11,6 +11,7 @@ import { NutritionItem } from '../entities/nutrition-item.entity.js';
 import { User } from '../entities/user.entity.js';
 // Tools
 import { NutritionLookupTool } from './tools/nutrition-lookup.tool.js';
+import { NutritionSearchTool } from './tools/nutrition-search.tool.js';
 import { LogMealTool } from './tools/log-meal.tool.js';
 import { DailySummaryTool } from './tools/daily-summary.tool.js';
 import { MyMealsTool } from './tools/my-meals.tool.js';
@@ -25,6 +26,7 @@ import { ToolRegistryService } from './tools/tool-registry.service.js';
   controllers: [AnalysisController],
   providers: [
     NutritionLookupTool,
+    NutritionSearchTool,
     LogMealTool,
     DailySummaryTool,
     MyMealsTool,

@@ -56,16 +56,26 @@ export class AnalysisController {
 
   /** Internal test endpoint — no auth required, for dev verification */
   @Post('test')
-  async test(@Body() body: { photo?: string }) {
-    if (!body.photo) {
-      return { error: 'No photo provided' };
+  async test(@Body() body: { photo?: string; filePath?: string }) {
+    let photoBase64 = body.photo;
+
+    if (!photoBase64 && body.filePath) {
+      try {
+        const fs = await import('node:fs');
+        photoBase64 = fs.readFileSync(body.filePath).toString('base64');
+      } catch {
+        return { error: `Could not read file: ${body.filePath}` };
+      }
+    }
+
+    if (!photoBase64) {
+      return { error: 'Provide "photo" (base64) or "filePath"' };
     }
 
     try {
       this.logger.log('Running food analyst test...');
-      const result = await this.analysisService.analyzePhotoBlocking(
-        body.photo,
-      );
+      const result =
+        await this.analysisService.analyzePhotoBlocking(photoBase64);
       return result;
     } catch (error) {
       this.logger.error(`Test failed: ${error}`);

@@ -22,7 +22,7 @@ export class AnthropicProvider implements AnalysisProvider {
       apiKey: configService.get<string>('ANTHROPIC_API_KEY'),
     });
     this.model =
-      configService.get<string>('SNAPCAL_MODEL') || 'claude-sonnet-4-6';
+      configService.get<string>('ANTHROPIC_MODEL') || 'claude-sonnet-4-6';
   }
 
   async runAgentLoop(

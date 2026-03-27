@@ -5,6 +5,7 @@ import { NutritionLookupTool } from './nutrition-lookup.tool.js';
 import { LogMealTool } from './log-meal.tool.js';
 import { DailySummaryTool } from './daily-summary.tool.js';
 import { MyMealsTool } from './my-meals.tool.js';
+import { NutritionSearchTool } from './nutrition-search.tool.js';
 
 @Injectable()
 export class ToolRegistryService {
@@ -12,16 +13,32 @@ export class ToolRegistryService {
 
   constructor(
     nutritionLookup: NutritionLookupTool,
+    nutritionSearch: NutritionSearchTool,
     logMeal: LogMealTool,
     dailySummary: DailySummaryTool,
     myMeals: MyMealsTool,
   ) {
     this.tools = new Map<string, SnapCalTool>([
       [nutritionLookup.name, nutritionLookup],
+      [nutritionSearch.name, nutritionSearch],
       [logMeal.name, logMeal],
       [dailySummary.name, dailySummary],
       [myMeals.name, myMeals],
     ]);
+  }
+
+  /** Get only the nutrition_search tool for enrichment step */
+  getSearchToolDefinitions(): ToolDefinition[] {
+    const searchTool = this.tools.get('nutrition_search');
+    return searchTool
+      ? [
+          {
+            name: searchTool.name,
+            description: searchTool.description,
+            parameters: searchTool.parameters,
+          },
+        ]
+      : [];
   }
 
   getDefinitions(): ToolDefinition[] {
