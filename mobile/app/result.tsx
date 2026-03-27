@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { createAnalysisSocket } from "@/lib/websocket";
 import { parseAgentResult, type ParsedItem, type ParsedResult } from "@/lib/parse-result";
+import { quickLogMeal } from "@/lib/api";
 import { COLORS } from "@/constants/config";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
@@ -366,24 +367,30 @@ export default function ResultScreen() {
     setThinkingStatus("Re-analyzing with your corrections...");
   }
 
-  function handleConfirmLog() {
+  async function handleConfirmLog() {
+    if (!parsedResult) return;
     setPhase("logging");
-    setThinkingStatus("Logging your meal...");
-    setStreamingText("");
-    setTools([]);
 
-    // Tell the agent to log now
-    socketRef.current?.sendMessage("Yes, please log this meal.");
+    try {
+      const items = parsedResult.items.map((item) => ({
+        name: item.name,
+        quantity_grams: item.quantity_grams,
+        calories: Math.round(item.calories * item.servings),
+        protein: Math.round(item.protein * item.servings * 10) / 10,
+        carbs: Math.round(item.carbs * item.servings * 10) / 10,
+        fat: Math.round(item.fat * item.servings * 10) / 10,
+      }));
 
-    // The onDone handler will detect log_meal was called and show celebration
-    // Override onDone behavior for this phase
-    const checkInterval = setInterval(() => {
-      // When the agent responds with log_meal completed, the existing
-      // onDone handler will set phase to "celebration"
-    }, 100);
+      await quickLogMeal({
+        items,
+        mealType: parsedResult.mealType || "meal",
+      });
 
-    // Cleanup after 30s max
-    setTimeout(() => clearInterval(checkInterval), 30000);
+      setPhase("celebration");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to log meal");
+      setPhase("confirm");
+    }
   }
 
   const toolDisplayName = (name: string) => {
