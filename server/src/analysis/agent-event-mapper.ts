@@ -1,5 +1,6 @@
 import type { AgentEvent } from '../agents/types.js';
 
+/** Events sent to the client over WebSocket */
 export type ServerMessage =
   | { type: 'text_delta'; content: string }
   | { type: 'thinking'; status: string }
@@ -7,6 +8,7 @@ export type ServerMessage =
   | { type: 'text_done'; content: string }
   | { type: 'error'; message: string };
 
+/** Maps LLM-level AgentEvents to client-facing ServerMessages */
 export function mapAgentEvent(
   event: AgentEvent,
   emit: (msg: ServerMessage) => void,
@@ -21,8 +23,8 @@ export function mapAgentEvent(
     case 'tool_result':
       emit({ type: 'tool_use', name: event.name, status: 'completed' });
       break;
-    case 'status':
-      emit({ type: 'thinking', status: event.message });
+    case 'done':
+      emit({ type: 'text_done', content: event.response });
       break;
   }
 }

@@ -14,11 +14,11 @@ export type ToolExecutorFn = (
   signal?: AbortSignal,
 ) => Promise<string>;
 
+/** Events emitted by the agent during execution */
 export type AgentEvent =
   | { type: 'text_delta'; text: string }
   | { type: 'tool_call'; name: string; args: Record<string, unknown> }
   | { type: 'tool_result'; name: string; result: string; success: boolean }
-  | { type: 'status'; message: string }
   | { type: 'done'; response: string };
 
 export interface ProviderMessage {

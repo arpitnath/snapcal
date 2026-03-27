@@ -22,26 +22,16 @@ export class AnalysisService {
     emit: (event: ServerMessage) => void,
   ): Promise<void> {
     const startTime = Date.now();
-    emit({ type: 'thinking', status: 'Analyzing your meal...' });
 
-    try {
-      const response = await this.agent.run({
-        messages: this.buildPhotoMessages(photoBase64),
-        systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-        tools: this.toolRegistry.getDefinitions(),
-        executeTool: this.toolRegistry.toExecutorFn(userId),
-        onEvent: (event) => mapAgentEvent(event, emit),
-      });
+    await this.agent.run({
+      messages: this.buildPhotoMessages(photoBase64),
+      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
+      tools: this.toolRegistry.getDefinitions(),
+      executeTool: this.toolRegistry.toExecutorFn(userId),
+      onEvent: (event) => mapAgentEvent(event, emit),
+    });
 
-      this.logger.log(`Analysis complete in ${Date.now() - startTime}ms`);
-      emit({ type: 'text_done', content: response });
-    } catch (error) {
-      this.logger.error(`Analysis failed: ${error}`);
-      emit({
-        type: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
+    this.logger.log(`Analysis complete in ${Date.now() - startTime}ms`);
   }
 
   async sendMessageStreaming(
@@ -49,24 +39,13 @@ export class AnalysisService {
     userId: string,
     emit: (event: ServerMessage) => void,
   ): Promise<void> {
-    emit({ type: 'thinking', status: 'Processing...' });
-
-    try {
-      const response = await this.agent.run({
-        messages: [{ role: 'user', content: message }],
-        systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-        tools: this.toolRegistry.getDefinitions(),
-        executeTool: this.toolRegistry.toExecutorFn(userId),
-        onEvent: (event) => mapAgentEvent(event, emit),
-      });
-
-      emit({ type: 'text_done', content: response });
-    } catch (error) {
-      emit({
-        type: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
+    await this.agent.run({
+      messages: [{ role: 'user', content: message }],
+      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
+      tools: this.toolRegistry.getDefinitions(),
+      executeTool: this.toolRegistry.toExecutorFn(userId),
+      onEvent: (event) => mapAgentEvent(event, emit),
+    });
   }
 
   async analyzePhotoBlocking(
