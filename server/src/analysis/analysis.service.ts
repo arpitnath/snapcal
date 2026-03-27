@@ -1,12 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AgentService } from '../agents/agent.service.js';
-import { ToolRegistryService } from './tools/tool-registry.service.js';
 import { mapAgentEvent, type ServerMessage } from './agent-event-mapper.js';
 import {
   FOOD_ANALYST_SYSTEM_PROMPT,
   FOOD_ANALYST_USER_PROMPT,
 } from './prompts/food-analyst.prompt.js';
-import { SNAPCAL_SYSTEM_PROMPT } from './prompt.js';
 import { NutritionSearchTool } from './tools/nutrition-search.tool.js';
 import {
   validateFoodIdentification,
@@ -23,7 +21,6 @@ export class AnalysisService {
 
   constructor(
     private readonly agent: AgentService,
-    private readonly toolRegistry: ToolRegistryService,
     private readonly nutritionSearch: NutritionSearchTool,
   ) {}
 
@@ -62,33 +59,6 @@ export class AnalysisService {
     const enriched = await this.runEnrichment(identification, 'system');
 
     return { data: enriched, timing: { total_ms: Date.now() - startTime } };
-  }
-
-  async sendMessageStreaming(
-    message: string,
-    userId: string,
-    emit: (event: ServerMessage) => void,
-  ): Promise<void> {
-    await this.agent.run({
-      messages: [{ role: 'user', content: message }],
-      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-      tools: this.toolRegistry.getDefinitions(),
-      executeTool: this.toolRegistry.toExecutorFn(userId),
-      onEvent: (event) => mapAgentEvent(event, emit),
-    });
-  }
-
-  async sendMessageBlocking(
-    message: string,
-    userId: string,
-  ): Promise<{ text: string }> {
-    const response = await this.agent.run({
-      messages: [{ role: 'user', content: message }],
-      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-      tools: this.toolRegistry.getDefinitions(),
-      executeTool: this.toolRegistry.toExecutorFn(userId),
-    });
-    return { text: response };
   }
 
   // ── Step 1: Identify (Gemini) ──

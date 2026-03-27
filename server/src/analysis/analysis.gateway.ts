@@ -7,9 +7,8 @@ import { AnalysisService } from './analysis.service.js';
 import type { ServerMessage } from './agent-event-mapper.js';
 
 interface ClientMessage {
-  type: 'analyze' | 'message' | 'auth';
+  type: 'analyze' | 'auth';
   photo?: string;
-  content?: string;
   token?: string;
 }
 
@@ -120,22 +119,9 @@ export class AnalysisGateway implements OnModuleInit {
         this.logger.log(
           `[${session.id}] analyze (${Math.round(msg.photo.length / 1024)}KB)`,
         );
-        session.emit({ type: 'thinking', status: 'Analyzing your meal...' });
+        session.emit({ type: 'thinking', status: 'Scanning your meal...' });
         await this.analysisService.analyzePhotoStreaming(
           msg.photo,
-          session.userId!,
-          session.emit,
-        );
-        break;
-
-      case 'message':
-        if (!msg.content) return;
-        this.logger.log(
-          `[${session.id}] message: "${msg.content.slice(0, 60)}"`,
-        );
-        session.emit({ type: 'thinking', status: 'Processing...' });
-        await this.analysisService.sendMessageStreaming(
-          msg.content,
           session.userId!,
           session.emit,
         );

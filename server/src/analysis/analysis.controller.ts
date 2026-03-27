@@ -19,10 +19,7 @@ export class AnalysisController {
 
     try {
       this.logger.log(`Starting meal analysis for user ${user.id}`);
-      const result = await this.analysisService.analyzePhotoBlocking(
-        body.photo,
-      );
-      return result;
+      return await this.analysisService.analyzePhotoBlocking(body.photo);
     } catch (error) {
       this.logger.error(`Analysis failed: ${error}`);
       return {
@@ -32,29 +29,6 @@ export class AnalysisController {
     }
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Post('confirm')
-  async confirm(@CurrentUser() user: User, @Body() body: { message: string }) {
-    if (!body.message) {
-      return { error: 'message required' };
-    }
-
-    try {
-      const result = await this.analysisService.sendMessageBlocking(
-        body.message,
-        user.id,
-      );
-      return { text: result.text };
-    } catch (error) {
-      this.logger.error(`Confirm failed: ${error}`);
-      return {
-        error: 'Confirm failed',
-        message: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
-
-  /** Internal test endpoint — no auth required, for dev verification */
   @Post('test')
   async test(@Body() body: { photo?: string; filePath?: string }) {
     let photoBase64 = body.photo;
@@ -74,9 +48,7 @@ export class AnalysisController {
 
     try {
       this.logger.log('Running food analyst test...');
-      const result =
-        await this.analysisService.analyzePhotoBlocking(photoBase64);
-      return result;
+      return await this.analysisService.analyzePhotoBlocking(photoBase64);
     } catch (error) {
       this.logger.error(`Test failed: ${error}`);
       return {
