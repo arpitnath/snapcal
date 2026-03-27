@@ -1,11 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { AgentService } from '../agents/agent.service.js';
 import { ToolRegistryService } from './tools/tool-registry.service.js';
 import { mapAgentEvent, type ServerMessage } from './agent-event-mapper.js';
+import {
+  FOOD_ANALYST_SYSTEM_PROMPT,
+  FOOD_ANALYST_USER_PROMPT,
+} from './prompts/food-analyst.prompt.js';
 import { SNAPCAL_SYSTEM_PROMPT } from './prompt.js';
-import type { ProviderMessage } from '../agents/types.js';
+import {
+  validateFoodIdentification,
+  type FoodIdentificationResult,
+} from './types/food-analysis.types.js';
 
 @Injectable()
 export class AnalysisService {
@@ -23,15 +28,55 @@ export class AnalysisService {
   ): Promise<void> {
     const startTime = Date.now();
 
-    await this.agent.run({
-      messages: this.buildPhotoMessages(photoBase64),
-      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-      tools: this.toolRegistry.getDefinitions(),
-      executeTool: this.toolRegistry.toExecutorFn(userId),
+    const responseText = await this.agent.run({
+      provider: 'gemini-vision',
+      messages: [
+        {
+          role: 'user',
+          content: FOOD_ANALYST_USER_PROMPT,
+          imageBase64: photoBase64,
+          imageMimeType: 'image/jpeg',
+        },
+      ],
+      systemPrompt: FOOD_ANALYST_SYSTEM_PROMPT,
       onEvent: (event) => mapAgentEvent(event, emit),
     });
 
+    const data = this.parseIdentificationResult(responseText);
+    if (data) {
+      emit({
+        type: 'analysis_complete',
+        data: data as unknown as Record<string, unknown>,
+      });
+    }
+
     this.logger.log(`Analysis complete in ${Date.now() - startTime}ms`);
+  }
+
+  async analyzePhotoBlocking(
+    photoBase64: string,
+  ): Promise<{ data: FoodIdentificationResult; timing: { total_ms: number } }> {
+    const startTime = Date.now();
+
+    const responseText = await this.agent.run({
+      provider: 'gemini-vision',
+      messages: [
+        {
+          role: 'user',
+          content: FOOD_ANALYST_USER_PROMPT,
+          imageBase64: photoBase64,
+          imageMimeType: 'image/jpeg',
+        },
+      ],
+      systemPrompt: FOOD_ANALYST_SYSTEM_PROMPT,
+    });
+
+    const data = this.parseIdentificationResult(responseText);
+    if (!data) {
+      throw new Error('Food identification returned invalid JSON');
+    }
+
+    return { data, timing: { total_ms: Date.now() - startTime } };
   }
 
   async sendMessageStreaming(
@@ -48,19 +93,6 @@ export class AnalysisService {
     });
   }
 
-  async analyzePhotoBlocking(
-    photoBase64: string,
-    userId: string,
-  ): Promise<{ text: string }> {
-    const response = await this.agent.run({
-      messages: this.buildPhotoMessages(photoBase64),
-      systemPrompt: SNAPCAL_SYSTEM_PROMPT,
-      tools: this.toolRegistry.getDefinitions(),
-      executeTool: this.toolRegistry.toExecutorFn(userId),
-    });
-    return { text: response };
-  }
-
   async sendMessageBlocking(
     message: string,
     userId: string,
@@ -74,19 +106,35 @@ export class AnalysisService {
     return { text: response };
   }
 
-  private buildPhotoMessages(photoBase64: string): ProviderMessage[] {
-    const tmpDir = path.join(process.env.HOME || '/tmp', '.snapcal', 'tmp');
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-    const photoPath = path.join(tmpDir, `meal-${Date.now()}.jpg`);
-    fs.writeFileSync(photoPath, Buffer.from(photoBase64, 'base64'));
+  private parseIdentificationResult(
+    responseText: string,
+  ): FoodIdentificationResult | null {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(responseText);
+    } catch {
+      this.logger.error(`Invalid JSON: ${responseText.slice(0, 500)}`);
+      return null;
+    }
 
-    return [
-      {
-        role: 'user',
-        content: `Analyze this meal photo and calculate calories for each item. Use the nutrition_lookup tool for accurate data. Photo path: ${photoPath}`,
-        imageBase64: photoBase64,
-        imageMimeType: 'image/jpeg',
-      },
-    ];
+    const validation = validateFoodIdentification(parsed);
+    if (!validation.success) {
+      this.logger.warn(`Schema validation failed: ${validation.error}`);
+      return null;
+    }
+
+    const data = validation.data;
+
+    this.logger.log(`--- Food Identification ---`);
+    this.logger.log(`Summary: ${data.meal_summary}`);
+    for (const item of data.items) {
+      this.logger.log(
+        `  ${item.name}: ${item.estimated_weight_g}g | qty: ${item.quantity ?? 1} | ${item.confidence} | bbox: ${item.bounding_box?.join(',') ?? 'none'}`,
+      );
+    }
+    this.logger.log(`Scale: ${data.scale_references_used}`);
+    this.logger.log(`---------------------------`);
+
+    return data;
   }
 }

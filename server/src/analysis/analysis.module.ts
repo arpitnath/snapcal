@@ -24,13 +24,11 @@ import { ToolRegistryService } from './tools/tool-registry.service.js';
   ],
   controllers: [AnalysisController],
   providers: [
-    // SnapCal-specific tools
     NutritionLookupTool,
     LogMealTool,
     DailySummaryTool,
     MyMealsTool,
     ToolRegistryService,
-    // Feature services
     AnalysisService,
     AnalysisGateway,
   ],

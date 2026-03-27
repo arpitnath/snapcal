@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { ProviderFactory } from './providers/provider.factory.js';
+import {
+  ProviderFactory,
+  type ProviderName,
+} from './providers/provider.factory.js';
 import type {
   AgentEvent,
   ProviderMessage,
@@ -8,10 +11,11 @@ import type {
 } from './types.js';
 
 export interface AgentRunConfig {
+  provider?: ProviderName;
   messages: ProviderMessage[];
   systemPrompt: string;
-  tools: ToolDefinition[];
-  executeTool: ToolExecutorFn;
+  tools?: ToolDefinition[];
+  executeTool?: ToolExecutorFn;
   onEvent?: (event: AgentEvent) => void;
   signal?: AbortSignal;
 }
@@ -21,12 +25,12 @@ export class AgentService {
   constructor(private readonly providerFactory: ProviderFactory) {}
 
   async run(config: AgentRunConfig): Promise<string> {
-    const provider = this.providerFactory.getProvider();
+    const provider = this.providerFactory.getProvider(config.provider);
     return provider.runAgentLoop(
       config.messages,
       config.systemPrompt,
-      config.tools,
-      config.executeTool,
+      config.tools ?? [],
+      config.executeTool ?? (() => Promise.resolve('')),
       config.onEvent ?? (() => {}),
       config.signal,
     );

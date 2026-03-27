@@ -6,6 +6,12 @@ import { OpenAIProvider } from './openai.provider.js';
 import { OpenAIRealtimeProvider } from './openai-realtime.provider.js';
 import { GeminiVisionProvider } from './gemini-vision.provider.js';
 
+export type ProviderName =
+  | 'anthropic'
+  | 'openai'
+  | 'openai-realtime'
+  | 'gemini-vision';
+
 @Injectable()
 export class ProviderFactory {
   constructor(
@@ -16,11 +22,11 @@ export class ProviderFactory {
     private readonly geminiVision: GeminiVisionProvider,
   ) {}
 
-  getProvider(): AnalysisProvider {
-    const provider =
-      this.configService.get<string>('SNAPCAL_PROVIDER') || 'anthropic';
+  getProvider(name?: ProviderName): AnalysisProvider {
+    const providerName =
+      name ?? this.configService.get<string>('SNAPCAL_PROVIDER') ?? 'anthropic';
 
-    switch (provider) {
+    switch (providerName) {
       case 'anthropic':
         return this.anthropic;
       case 'openai':
