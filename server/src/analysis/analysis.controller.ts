@@ -1,5 +1,5 @@
 import { Controller, Post, Body, Logger, UseGuards } from '@nestjs/common';
-import { AgentService } from './agent.service.js';
+import { AnalysisService } from './analysis.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../decorators/user.decorator.js';
 import { User } from '../entities/user.entity.js';
@@ -9,7 +9,7 @@ import { User } from '../entities/user.entity.js';
 export class AnalysisController {
   private readonly logger = new Logger(AnalysisController.name);
 
-  constructor(private readonly agent: AgentService) {}
+  constructor(private readonly agent: AnalysisService) {}
 
   @Post()
   async analyze(@CurrentUser() user: User, @Body() body: { photo?: string }) {

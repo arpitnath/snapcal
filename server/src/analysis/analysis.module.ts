@@ -1,20 +1,38 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AnalysisController } from './analysis.controller.js';
-import { AgentService } from './agent.service.js';
-import { AnalysisGateway } from './analysis.gateway.js';
+import { AgentsModule } from '../agents/agents.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { AnalysisController } from './analysis.controller.js';
+import { AnalysisService } from './analysis.service.js';
+import { AnalysisGateway } from './analysis.gateway.js';
 import { Meal } from '../entities/meal.entity.js';
 import { UserMemory } from '../entities/memory.entity.js';
 import { NutritionItem } from '../entities/nutrition-item.entity.js';
 import { User } from '../entities/user.entity.js';
+// Tools
+import { NutritionLookupTool } from './tools/nutrition-lookup.tool.js';
+import { LogMealTool } from './tools/log-meal.tool.js';
+import { DailySummaryTool } from './tools/daily-summary.tool.js';
+import { MyMealsTool } from './tools/my-meals.tool.js';
+import { ToolRegistryService } from './tools/tool-registry.service.js';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Meal, UserMemory, NutritionItem, User]),
+    AgentsModule,
     AuthModule,
   ],
   controllers: [AnalysisController],
-  providers: [AgentService, AnalysisGateway],
+  providers: [
+    // SnapCal-specific tools
+    NutritionLookupTool,
+    LogMealTool,
+    DailySummaryTool,
+    MyMealsTool,
+    ToolRegistryService,
+    // Feature services
+    AnalysisService,
+    AnalysisGateway,
+  ],
 })
 export class AnalysisModule {}

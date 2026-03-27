@@ -2,7 +2,8 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { WebSocketServer, WebSocket } from 'ws';
-import { AgentService, type ServerMessage } from './agent.service.js';
+import { AnalysisService } from './analysis.service.js';
+import type { ServerMessage } from './agent-event-mapper.js';
 
 type ClientMessage =
   | { type: 'analyze'; photo: string; token?: string }
@@ -15,7 +16,7 @@ export class AnalysisGateway implements OnModuleInit {
   private wss: WebSocketServer;
 
   constructor(
-    private readonly agent: AgentService,
+    private readonly agent: AnalysisService,
     private readonly httpAdapterHost: HttpAdapterHost,
     private readonly jwtService: JwtService,
   ) {}
@@ -62,12 +63,17 @@ export class AnalysisGateway implements OnModuleInit {
           }
 
           if (!userId) {
-            emit({ type: 'error', message: 'Not authenticated. Send token with your message.' });
+            emit({
+              type: 'error',
+              message: 'Not authenticated. Send token with your message.',
+            });
             return;
           }
 
           if (msg.type === 'analyze' && msg.photo) {
-            this.logger.log(`[${id}] analyze request (${Math.round(msg.photo.length / 1024)}KB)`);
+            this.logger.log(
+              `[${id}] analyze request (${Math.round(msg.photo.length / 1024)}KB)`,
+            );
             await this.agent.analyzePhotoStreaming(msg.photo, userId, emit);
           } else if (msg.type === 'message' && msg.content) {
             this.logger.log(`[${id}] message: "${msg.content.slice(0, 60)}"`);

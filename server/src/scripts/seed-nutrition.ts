@@ -82,7 +82,7 @@ async function seedIfct(repo: any): Promise<number> {
 async function seedIndb(repo: any): Promise<number> {
   const ExcelJS = await import('exceljs');
   const wb = new ExcelJS.default.Workbook();
-  const filePath = resolve(__dirname, '..', '..', '..', 'runtime', 'data', 'indb', 'INDB.xlsx');
+  const filePath = resolve(__dirname, 'data', 'indb', 'INDB.xlsx');
 
   if (!fs.existsSync(filePath)) {
     console.log('INDB.xlsx not found, skipping');
@@ -120,7 +120,7 @@ async function seedIndb(repo: any): Promise<number> {
 }
 
 async function seedRecipes(repo: any): Promise<number> {
-  const recipesPath = resolve(__dirname, '..', '..', '..', 'runtime', 'data', 'common-recipes.json');
+  const recipesPath = resolve(__dirname, 'data', 'common-recipes.json');
   if (!fs.existsSync(recipesPath)) {
     console.log('common-recipes.json not found, skipping');
     return 0;
