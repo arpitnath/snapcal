@@ -8,6 +8,7 @@ import {
   Animated,
   Image,
   Dimensions,
+  Easing,
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,34 +17,110 @@ import { parseAgentResult, type ParsedItem, type ParsedResult } from "@/lib/pars
 import { COLORS } from "@/constants/config";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
+const PHOTO_HEIGHT = SCREEN_WIDTH * 0.85;
 
 type ToolStatus = { name: string; status: "started" | "completed" };
+type Phase = "scanning" | "streaming" | "confirm" | "hitl" | "logging" | "celebration";
 
-// --- Sub-components ---
+// ─── Scanning overlay with sweep line ───
 
-function PhotoHero({ uri, items }: { uri: string | null; items: ParsedItem[] }) {
+function ScanOverlay({ active }: { active: boolean }) {
+  const scanY = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!active) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scanY, {
+          toValue: PHOTO_HEIGHT - 4,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(scanY, {
+          toValue: 0,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active]);
+
+  if (!active) return null;
+
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: PHOTO_HEIGHT }}>
+      {/* Corner brackets */}
+      {[
+        { top: 16, left: 16 },
+        { top: 16, right: 16 },
+        { bottom: 16, left: 16 },
+        { bottom: 16, right: 16 },
+      ].map((pos, i) => (
+        <View
+          key={i}
+          style={{
+            position: "absolute", ...pos,
+            width: 28, height: 28,
+            borderColor: COLORS.accent,
+            borderTopWidth: i < 2 ? 3 : 0,
+            borderBottomWidth: i >= 2 ? 3 : 0,
+            borderLeftWidth: i % 2 === 0 ? 3 : 0,
+            borderRightWidth: i % 2 === 1 ? 3 : 0,
+            borderRadius: 4,
+          }}
+        />
+      ))}
+      {/* Scan line */}
+      <Animated.View
+        style={{
+          position: "absolute", left: 20, right: 20, height: 2,
+          backgroundColor: COLORS.accent,
+          shadowColor: COLORS.accent, shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: 0.8, shadowRadius: 8, elevation: 5,
+          transform: [{ translateY: scanY }],
+        }}
+      />
+    </View>
+  );
+}
+
+// ─── Item pins on photo ───
+
+function PhotoWithPins({
+  uri,
+  items,
+  showPins,
+}: {
+  uri: string | null;
+  items: ParsedItem[];
+  showPins: boolean;
+}) {
   if (!uri) return null;
   return (
-    <View style={{ width: SCREEN_WIDTH, height: SCREEN_WIDTH * 0.75 }}>
-      <Image
-        source={{ uri }}
-        style={{ width: "100%", height: "100%" }}
-        resizeMode="cover"
-      />
-      {/* Floating labels on photo */}
-      {items.length > 0 && (
+    <View style={{ width: SCREEN_WIDTH, height: PHOTO_HEIGHT, backgroundColor: "#000" }}>
+      <Image source={{ uri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+      {showPins && items.length > 0 && (
         <View style={{
           position: "absolute", bottom: 12, left: 12, right: 12,
           flexDirection: "row", flexWrap: "wrap", gap: 6,
         }}>
           {items.map((item, i) => (
             <View key={i} style={{
-              backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 8,
-              paddingHorizontal: 10, paddingVertical: 5,
+              backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 10,
+              paddingHorizontal: 10, paddingVertical: 6,
+              flexDirection: "row", alignItems: "center",
             }}>
+              <View style={{
+                width: 6, height: 6, borderRadius: 3,
+                backgroundColor: COLORS.accent, marginRight: 6,
+              }} />
               <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600" }}>
                 {item.name}
-                <Text style={{ color: COLORS.accent }}> {Math.round(item.calories * item.servings)} kcal</Text>
+                <Text style={{ color: COLORS.accent }}> {Math.round(item.calories * item.servings)}</Text>
               </Text>
             </View>
           ))}
@@ -52,6 +129,8 @@ function PhotoHero({ uri, items }: { uri: string | null; items: ParsedItem[] }) 
     </View>
   );
 }
+
+// ─── Health Score ───
 
 function HealthScoreBar({ score }: { score: number }) {
   const color = score >= 70 ? COLORS.success : score >= 40 ? COLORS.carbs : COLORS.warning;
@@ -68,6 +147,8 @@ function HealthScoreBar({ score }: { score: number }) {
   );
 }
 
+// ─── Ingredient row with serving adjuster ───
+
 function IngredientRow({
   item,
   onServingsChange,
@@ -75,7 +156,6 @@ function IngredientRow({
   item: ParsedItem;
   onServingsChange: (delta: number) => void;
 }) {
-  const cal = Math.round(item.calories * item.servings);
   return (
     <View className="flex-row items-center justify-between py-3 border-b border-gray-100">
       <View className="flex-1">
@@ -84,7 +164,9 @@ function IngredientRow({
           P:{Math.round(item.protein * item.servings)}g  C:{Math.round(item.carbs * item.servings)}g  F:{Math.round(item.fat * item.servings)}g
         </Text>
       </View>
-      <Text className="text-sm font-semibold text-accent mr-3">{cal} kcal</Text>
+      <Text className="text-sm font-semibold text-accent mr-3">
+        {Math.round(item.calories * item.servings)} kcal
+      </Text>
       <View className="flex-row items-center gap-2">
         <TouchableOpacity
           className="w-7 h-7 rounded-full bg-gray-100 items-center justify-center"
@@ -105,18 +187,15 @@ function IngredientRow({
   );
 }
 
-function HITLSection({
-  onSelect,
-}: {
-  onSelect: (correction: string) => void;
-}) {
+// ─── HITL ───
+
+function HITLSection({ onSelect }: { onSelect: (correction: string) => void }) {
   const questions = [
     { q: "Is this mutton or chicken?", options: ["Mutton", "Chicken", "Paneer"] },
     { q: "How many rotis?", options: ["1", "2", "3", "4"] },
     { q: "Homemade or restaurant?", options: ["Homemade", "Restaurant", "Street Food"] },
     { q: "How much oil/ghee?", options: ["Light", "Medium", "Heavy"] },
   ];
-
   return (
     <View className="bg-card rounded-2xl p-4 mb-4">
       <Text className="text-base font-semibold text-primary mb-3">Fix Results</Text>
@@ -141,83 +220,57 @@ function HITLSection({
   );
 }
 
+// ─── Celebration ───
+
 function CelebrationOverlay({
-  visible,
-  totalCalories,
-  dailyCalories,
-  dailyTarget,
-  onDone,
-  onShare,
+  visible, totalCalories, onDone,
 }: {
   visible: boolean;
   totalCalories: number;
-  dailyCalories: number | null;
-  dailyTarget: number;
   onDone: () => void;
-  onShare: () => void;
 }) {
   const scale = useRef(new Animated.Value(0)).current;
-
   useEffect(() => {
     if (visible) {
-      Animated.spring(scale, {
-        toValue: 1, tension: 50, friction: 3, useNativeDriver: true,
-      }).start();
+      Animated.spring(scale, { toValue: 1, tension: 50, friction: 3, useNativeDriver: true }).start();
     } else {
       scale.setValue(0);
     }
   }, [visible]);
-
   if (!visible) return null;
-
-  const remaining = dailyCalories != null ? dailyTarget - dailyCalories : null;
 
   return (
     <View style={{
       position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: "rgba(255,255,255,0.95)",
-      alignItems: "center", justifyContent: "center", zIndex: 50,
+      backgroundColor: "rgba(255,255,255,0.96)", alignItems: "center",
+      justifyContent: "center", zIndex: 50,
     }}>
       <Animated.View style={{ transform: [{ scale }], alignItems: "center" }}>
         <Text style={{ fontSize: 64 }}>🎉</Text>
         <Text style={{ fontSize: 28, fontWeight: "bold", color: COLORS.primary, marginTop: 12 }}>
           Logged! {Math.round(totalCalories)} kcal
         </Text>
-        {dailyCalories != null && (
-          <View style={{ alignItems: "center", marginTop: 16 }}>
-            <Text style={{ fontSize: 16, color: COLORS.secondary }}>
-              Today: {Math.round(dailyCalories)} / {dailyTarget} kcal
-            </Text>
-            {remaining != null && remaining > 0 && (
-              <Text style={{ fontSize: 14, color: COLORS.success, marginTop: 4 }}>
-                {Math.round(remaining)} kcal remaining
-              </Text>
-            )}
-          </View>
-        )}
-        <View style={{ flexDirection: "row", gap: 12, marginTop: 32 }}>
-          <TouchableOpacity
-            style={{
-              backgroundColor: COLORS.primary, borderRadius: 12,
-              paddingHorizontal: 32, paddingVertical: 14,
-            }}
-            onPress={onDone}
-          >
-            <Text style={{ color: "#fff", fontWeight: "600", fontSize: 16 }}>Home</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={{
+            backgroundColor: COLORS.primary, borderRadius: 12,
+            paddingHorizontal: 40, paddingVertical: 14, marginTop: 32,
+          }}
+          onPress={onDone}
+        >
+          <Text style={{ color: "#fff", fontWeight: "600", fontSize: 16 }}>Home</Text>
+        </TouchableOpacity>
       </Animated.View>
     </View>
   );
 }
 
-// --- Main Screen ---
+// ─── Main Screen ───
 
 export default function ResultScreen() {
   const [streamingText, setStreamingText] = useState("");
-  const [thinkingStatus, setThinkingStatus] = useState<string | null>("Connecting...");
+  const [thinkingStatus, setThinkingStatus] = useState<string | null>(null);
   const [tools, setTools] = useState<ToolStatus[]>([]);
-  const [phase, setPhase] = useState<"streaming" | "result" | "hitl" | "celebration">("streaming");
+  const [phase, setPhase] = useState<Phase>("scanning");
   const [error, setError] = useState<string | null>(null);
   const [parsedResult, setParsedResult] = useState<ParsedResult | null>(null);
   const [photoUri] = useState<string | null>(() => (global as any).__snapcal_photo_uri || null);
@@ -231,12 +284,18 @@ export default function ResultScreen() {
     }
 
     const socket = createAnalysisSocket({
-      onThinking: (status) => setThinkingStatus(status),
+      onThinking: (status) => {
+        setThinkingStatus(status);
+        // Once thinking starts, move from scanning to streaming
+        if (phase === "scanning") setPhase("streaming");
+      },
       onTextDelta: (text) => {
         setThinkingStatus(null);
+        if (phase === "scanning") setPhase("streaming");
         setStreamingText((prev) => prev + text);
       },
       onToolUse: (name, status) => {
+        if (phase === "scanning") setPhase("streaming");
         setTools((prev) => {
           const idx = prev.findIndex((t) => t.name === name);
           if (idx >= 0) {
@@ -250,9 +309,20 @@ export default function ResultScreen() {
       onDone: (fullText) => {
         setStreamingText(fullText);
         setThinkingStatus(null);
+
+        // Check if agent logged the meal (it shouldn't with new prompt, but handle both)
+        const hasLogMeal = tools.some((t) => t.name === "log_meal" && t.status === "completed");
+
         const parsed = parseAgentResult(fullText);
         setParsedResult(parsed);
-        setPhase("result");
+
+        if (hasLogMeal) {
+          // Agent already logged (legacy behavior) — go to celebration
+          setPhase("celebration");
+        } else {
+          // New flow — agent analyzed but didn't log, user must confirm
+          setPhase("confirm");
+        }
       },
       onError: (msg) => {
         setError(msg);
@@ -261,8 +331,11 @@ export default function ResultScreen() {
     });
 
     socketRef.current = socket;
+
+    // Start scanning phase with a brief delay then send photo
+    setThinkingStatus("Scanning your meal...");
     socket.connect().then(() => {
-      setTimeout(() => socket.sendPhoto(photoBase64), 500);
+      setTimeout(() => socket.sendPhoto(photoBase64), 800);
     });
 
     return () => {
@@ -284,7 +357,7 @@ export default function ResultScreen() {
 
   function handleHITLCorrection(correction: string) {
     socketRef.current?.sendMessage(
-      `Correction: ${correction}. Please re-analyze with this information and log the updated meal.`
+      `Correction: ${correction}. Please re-analyze with this information. Do NOT log the meal yet.`
     );
     setPhase("streaming");
     setParsedResult(null);
@@ -293,8 +366,24 @@ export default function ResultScreen() {
     setThinkingStatus("Re-analyzing with your corrections...");
   }
 
-  function handleDone() {
-    setPhase("celebration");
+  function handleConfirmLog() {
+    setPhase("logging");
+    setThinkingStatus("Logging your meal...");
+    setStreamingText("");
+    setTools([]);
+
+    // Tell the agent to log now
+    socketRef.current?.sendMessage("Yes, please log this meal.");
+
+    // The onDone handler will detect log_meal was called and show celebration
+    // Override onDone behavior for this phase
+    const checkInterval = setInterval(() => {
+      // When the agent responds with log_meal completed, the existing
+      // onDone handler will set phase to "celebration"
+    }, 100);
+
+    // Cleanup after 30s max
+    setTimeout(() => clearInterval(checkInterval), 30000);
   }
 
   const toolDisplayName = (name: string) => {
@@ -317,6 +406,8 @@ export default function ResultScreen() {
     { calories: 0, protein: 0, carbs: 0, fat: 0 }
   ) ?? { calories: 0, protein: 0, carbs: 0, fat: 0 };
 
+  const isAnalyzing = phase === "scanning" || phase === "streaming" || phase === "logging";
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       {/* Header */}
@@ -324,18 +415,27 @@ export default function ResultScreen() {
         <TouchableOpacity onPress={() => router.back()}>
           <Text className="text-primary text-base">← Back</Text>
         </TouchableOpacity>
-        <Text className="text-lg font-semibold text-primary">Nutrition</Text>
+        <Text className="text-lg font-semibold text-primary">
+          {phase === "scanning" ? "Scanning" : phase === "confirm" ? "Nutrition" : phase === "hitl" ? "Fix Results" : "Analysis"}
+        </Text>
         <View className="w-12" />
       </View>
 
       <ScrollView className="flex-1" bounces={false}>
-        {/* Photo Hero */}
-        <PhotoHero uri={photoUri} items={phase === "result" ? (parsedResult?.items ?? []) : []} />
+        {/* Photo with scan overlay or item pins */}
+        <View>
+          <PhotoWithPins
+            uri={photoUri}
+            items={parsedResult?.items ?? []}
+            showPins={phase === "confirm" || phase === "hitl"}
+          />
+          <ScanOverlay active={isAnalyzing} />
+        </View>
 
         <View className="px-5 pt-4">
 
-          {/* === STREAMING PHASE === */}
-          {phase === "streaming" && (
+          {/* ── SCANNING / STREAMING / LOGGING ── */}
+          {isAnalyzing && (
             <>
               {/* Tool pills */}
               {tools.length > 0 && (
@@ -383,17 +483,17 @@ export default function ResultScreen() {
             </>
           )}
 
-          {/* === RESULT PHASE === */}
-          {phase === "result" && parsedResult && (
+          {/* ── CONFIRM PHASE ── */}
+          {phase === "confirm" && parsedResult && (
             <>
               {/* Time + meal type */}
               <View className="flex-row items-center mb-2">
-                <Text className="text-sm text-secondary">
+                <Text className="text-sm text-secondary capitalize">
                   {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}  ·  {parsedResult.mealType}
                 </Text>
               </View>
 
-              {/* Hero calorie number */}
+              {/* Hero calorie */}
               <View className="items-center py-4 mb-2">
                 <Text style={{ fontSize: 14, color: COLORS.secondary }}>Calories</Text>
                 <Text style={{ fontSize: 48, fontWeight: "bold", color: COLORS.accent }}>
@@ -405,47 +505,35 @@ export default function ResultScreen() {
               <View className="flex-row justify-around mb-4">
                 <View className="items-center">
                   <Text className="text-xs text-secondary">Protein</Text>
-                  <Text className="text-lg font-bold" style={{ color: COLORS.protein }}>
-                    {Math.round(mealTotals.protein)}g
-                  </Text>
+                  <Text className="text-lg font-bold" style={{ color: COLORS.protein }}>{Math.round(mealTotals.protein)}g</Text>
                 </View>
                 <View className="items-center">
                   <Text className="text-xs text-secondary">Carbs</Text>
-                  <Text className="text-lg font-bold" style={{ color: COLORS.carbs }}>
-                    {Math.round(mealTotals.carbs)}g
-                  </Text>
+                  <Text className="text-lg font-bold" style={{ color: COLORS.carbs }}>{Math.round(mealTotals.carbs)}g</Text>
                 </View>
                 <View className="items-center">
                   <Text className="text-xs text-secondary">Fat</Text>
-                  <Text className="text-lg font-bold" style={{ color: COLORS.fat }}>
-                    {Math.round(mealTotals.fat)}g
-                  </Text>
+                  <Text className="text-lg font-bold" style={{ color: COLORS.fat }}>{Math.round(mealTotals.fat)}g</Text>
                 </View>
               </View>
 
               {/* Health score */}
               <HealthScoreBar score={parsedResult.healthScore} />
 
-              {/* Ingredients with serving adjusters */}
+              {/* Ingredients */}
               <View className="mb-4">
                 <Text className="text-base font-semibold text-primary mb-2">Ingredients</Text>
                 {parsedResult.items.map((item, i) => (
-                  <IngredientRow
-                    key={`${item.name}-${i}`}
-                    item={item}
-                    onServingsChange={(d) => updateServings(i, d)}
-                  />
+                  <IngredientRow key={`${item.name}-${i}`} item={item} onServingsChange={(d) => updateServings(i, d)} />
                 ))}
               </View>
 
-              {/* Agent's analysis text (collapsed) */}
+              {/* Agent analysis (collapsed) */}
               {streamingText && (
-                <View className="bg-card rounded-2xl p-4 mb-4">
+                <TouchableOpacity className="bg-card rounded-2xl p-4 mb-4" activeOpacity={0.8}>
                   <Text className="text-xs text-secondary mb-1">AI Analysis</Text>
-                  <Text className="text-sm text-primary leading-5" numberOfLines={4}>
-                    {streamingText}
-                  </Text>
-                </View>
+                  <Text className="text-sm text-primary leading-5" numberOfLines={3}>{streamingText}</Text>
+                </TouchableOpacity>
               )}
 
               {/* Action buttons */}
@@ -458,23 +546,23 @@ export default function ResultScreen() {
                   <Text className="text-primary font-semibold">Fix Results</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  className="flex-1 bg-primary rounded-xl py-4 items-center"
-                  onPress={handleDone}
+                  className="flex-1 bg-accent rounded-xl py-4 items-center"
+                  onPress={handleConfirmLog}
                   activeOpacity={0.8}
                 >
-                  <Text className="text-white font-semibold">Done</Text>
+                  <Text className="text-white font-semibold">Confirm & Log</Text>
                 </TouchableOpacity>
               </View>
             </>
           )}
 
-          {/* === HITL PHASE === */}
+          {/* ── HITL PHASE ── */}
           {phase === "hitl" && (
             <>
               <HITLSection onSelect={handleHITLCorrection} />
               <TouchableOpacity
                 className="bg-gray-100 rounded-xl py-3 items-center mb-8"
-                onPress={() => setPhase("result")}
+                onPress={() => setPhase("confirm")}
               >
                 <Text className="text-secondary font-medium">Cancel</Text>
               </TouchableOpacity>
@@ -485,10 +573,7 @@ export default function ResultScreen() {
           {error && (
             <View className="bg-red-50 border border-red-200 rounded-2xl p-4 mb-4">
               <Text className="text-red-600">{error}</Text>
-              <TouchableOpacity
-                className="mt-3 bg-primary rounded-xl py-2 items-center"
-                onPress={() => router.back()}
-              >
+              <TouchableOpacity className="mt-3 bg-primary rounded-xl py-2 items-center" onPress={() => router.back()}>
                 <Text className="text-white font-semibold">Try Again</Text>
               </TouchableOpacity>
             </View>
@@ -498,14 +583,11 @@ export default function ResultScreen() {
         </View>
       </ScrollView>
 
-      {/* Celebration overlay */}
+      {/* Celebration */}
       <CelebrationOverlay
         visible={phase === "celebration"}
         totalCalories={mealTotals.calories}
-        dailyCalories={parsedResult?.dailyTotals?.calories ?? null}
-        dailyTarget={2000}
         onDone={() => router.replace("/(tabs)")}
-        onShare={() => {/* Phase 4 */}}
       />
     </SafeAreaView>
   );
