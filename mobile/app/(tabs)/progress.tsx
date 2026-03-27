@@ -1,8 +1,16 @@
 import { useCallback, useState } from "react";
-import { View, Text, ScrollView, RefreshControl } from "react-native";
+import {
+  View,
+  Text,
+  ScrollView,
+  RefreshControl,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+} from "react-native";
 import { useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getWeeklySummary } from "@/lib/api";
+import { getWeeklySummary, logWeight } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { COLORS } from "@/constants/config";
 
@@ -53,7 +61,6 @@ function BarChart({ days, target }: { days: WeekDay[]; target: number }) {
           );
         })}
       </View>
-      {/* Target line label */}
       <View className="flex-row justify-between mt-2">
         <Text className="text-xs text-secondary">Target: {target} kcal</Text>
         <Text className="text-xs text-secondary">
@@ -72,11 +79,9 @@ function BarChart({ days, target }: { days: WeekDay[]; target: number }) {
 function StreakView({ count }: { count: number }) {
   return (
     <View className="bg-card rounded-2xl p-4 mb-4">
-      <Text className="text-base font-semibold text-primary mb-3">
-        Streak
-      </Text>
+      <Text className="text-base font-semibold text-primary mb-3">Streak</Text>
       <View className="flex-row items-center">
-        <Text className="text-4xl mr-3">&#x1F525;</Text>
+        <Text style={{ fontSize: 36, marginRight: 12 }}>🔥</Text>
         <View>
           <Text className="text-3xl font-bold text-primary">
             {count} day{count !== 1 ? "s" : ""}
@@ -88,8 +93,67 @@ function StreakView({ count }: { count: number }) {
   );
 }
 
+function WeightLogger({
+  currentWeight,
+  onSave,
+}: {
+  currentWeight: number | null;
+  onSave: (weight: number) => void;
+}) {
+  const [weight, setWeight] = useState(
+    currentWeight ? String(currentWeight) : ""
+  );
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave() {
+    const val = parseFloat(weight);
+    if (!val || val < 20 || val > 300) {
+      Alert.alert("Invalid", "Enter a weight between 20-300 kg");
+      return;
+    }
+    setSaving(true);
+    await onSave(val);
+    setSaving(false);
+    Alert.alert("Saved", `Weight logged: ${val} kg`);
+  }
+
+  return (
+    <View className="bg-card rounded-2xl p-4 mb-4">
+      <Text className="text-base font-semibold text-primary mb-3">Weight</Text>
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1 flex-row items-center bg-white rounded-xl px-4 py-3 border border-gray-200">
+          <TextInput
+            className="flex-1 text-primary text-lg font-semibold"
+            value={weight}
+            onChangeText={setWeight}
+            keyboardType="decimal-pad"
+            placeholder="0.0"
+            placeholderTextColor="#9CA3AF"
+          />
+          <Text className="text-secondary text-base">kg</Text>
+        </View>
+        <TouchableOpacity
+          className="bg-primary rounded-xl px-5 py-3.5"
+          onPress={handleSave}
+          disabled={saving}
+          activeOpacity={0.8}
+        >
+          <Text className="text-white font-semibold">
+            {saving ? "..." : "Log"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+      {currentWeight && (
+        <Text className="text-xs text-secondary mt-2">
+          Current: {currentWeight} kg
+        </Text>
+      )}
+    </View>
+  );
+}
+
 export default function ProgressScreen() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [days, setDays] = useState<WeekDay[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -114,6 +178,11 @@ export default function ProgressScreen() {
     setRefreshing(false);
   };
 
+  async function handleLogWeight(weight: number) {
+    await logWeight(weight);
+    await refreshUser();
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-background">
       <ScrollView
@@ -127,10 +196,11 @@ export default function ProgressScreen() {
         </Text>
 
         <StreakView count={user?.streakCount ?? 0} />
-        <BarChart
-          days={days}
-          target={user?.dailyCalorieTarget ?? 2000}
+        <WeightLogger
+          currentWeight={user?.currentWeight ?? null}
+          onSave={handleLogWeight}
         />
+        <BarChart days={days} target={user?.dailyCalorieTarget ?? 2000} />
 
         <View className="h-24" />
       </ScrollView>

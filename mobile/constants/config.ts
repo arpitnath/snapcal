@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
-// Android emulator uses 10.0.2.2, iOS simulator uses localhost
-const DEV_HOST = Platform.OS === "android" ? "10.0.2.2" : "localhost";
+// Physical device needs Mac's local IP, emulators use special addresses
+const DEV_HOST = Platform.OS === "android" ? "10.0.2.2" : "192.168.29.41";
 
 export const API_URL = __DEV__
   ? `http://${DEV_HOST}:3000`

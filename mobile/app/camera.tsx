@@ -5,11 +5,13 @@ import {
   TouchableOpacity,
   Image,
   ActivityIndicator,
+  StyleSheet,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+
 export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [photo, setPhoto] = useState<string | null>(null);
@@ -17,20 +19,20 @@ export default function CameraScreen() {
   const cameraRef = useRef<CameraView>(null);
 
   if (!permission) {
-    return <View className="flex-1 bg-black" />;
+    return <View style={styles.container} />;
   }
 
   if (!permission.granted) {
     return (
-      <SafeAreaView className="flex-1 bg-black items-center justify-center">
-        <Text className="text-white text-center text-lg mb-4 px-8">
+      <SafeAreaView style={[styles.container, styles.centered]}>
+        <Text style={styles.permissionText}>
           SnapCal needs camera access to photograph your meals
         </Text>
         <TouchableOpacity
-          className="bg-accent rounded-xl px-8 py-3"
+          style={styles.permissionButton}
           onPress={requestPermission}
         >
-          <Text className="text-white font-semibold">Grant Permission</Text>
+          <Text style={styles.permissionButtonText}>Grant Permission</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -62,72 +64,177 @@ export default function CameraScreen() {
 
   function navigateToResult(base64: string) {
     setSending(true);
-    // Pass photo via global state to avoid URL length limits
     (global as any).__snapcal_photo = base64;
     router.push("/result");
   }
 
   if (photo && sending) {
     return (
-      <View className="flex-1 bg-black items-center justify-center">
+      <View style={[styles.container, styles.centered]}>
         <Image
           source={{ uri: photo }}
-          className="absolute w-full h-full opacity-50"
+          style={StyleSheet.absoluteFillObject}
           resizeMode="cover"
         />
+        <View style={styles.overlay} />
         <ActivityIndicator size="large" color="#FF5A2D" />
-        <Text className="text-white text-lg mt-4">Analyzing meal...</Text>
+        <Text style={styles.analyzingText}>Analyzing meal...</Text>
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-black">
+    <View style={styles.container}>
       <CameraView
         ref={cameraRef}
-        className="flex-1"
+        style={StyleSheet.absoluteFillObject}
         facing="back"
-      >
-        {/* Close button */}
-        <SafeAreaView>
-          <TouchableOpacity
-            className="ml-4 mt-2 w-10 h-10 rounded-full bg-black/40 items-center justify-center"
-            onPress={() => router.back()}
-          >
-            <Text className="text-white text-xl font-light">✕</Text>
-          </TouchableOpacity>
-        </SafeAreaView>
+      />
 
-        {/* Bottom controls */}
-        <View className="absolute bottom-0 left-0 right-0 pb-12">
-          {/* Mode tabs */}
-          <View className="flex-row justify-center mb-6">
-            <View className="bg-white/20 rounded-full px-4 py-2">
-              <Text className="text-white font-medium">Scan Food</Text>
-            </View>
-          </View>
+      {/* Close button */}
+      <SafeAreaView style={styles.closeContainer}>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.closeText}>✕</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
 
-          {/* Capture + Gallery */}
-          <View className="flex-row items-center justify-center gap-8">
-            <TouchableOpacity
-              className="w-12 h-12 rounded-xl bg-white/20 items-center justify-center"
-              onPress={pickFromGallery}
-            >
-              <Text className="text-white text-lg">&#x1F5BC;</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              className="w-20 h-20 rounded-full border-4 border-white items-center justify-center"
-              onPress={takePhoto}
-              activeOpacity={0.7}
-            >
-              <View className="w-16 h-16 rounded-full bg-white" />
-            </TouchableOpacity>
-
-            <View className="w-12 h-12" />
-          </View>
+      {/* Bottom controls */}
+      <View style={styles.bottomControls}>
+        {/* Mode label */}
+        <View style={styles.modeLabel}>
+          <Text style={styles.modeLabelText}>Scan Food</Text>
         </View>
-      </CameraView>
+
+        {/* Capture + Gallery */}
+        <View style={styles.captureRow}>
+          <TouchableOpacity
+            style={styles.galleryButton}
+            onPress={pickFromGallery}
+          >
+            <Text style={{ fontSize: 20 }}>🖼️</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.captureButton}
+            onPress={takePhoto}
+            activeOpacity={0.7}
+          >
+            <View style={styles.captureInner} />
+          </TouchableOpacity>
+
+          <View style={{ width: 48 }} />
+        </View>
+      </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  centered: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  analyzingText: {
+    color: "#fff",
+    fontSize: 18,
+    marginTop: 16,
+  },
+  permissionText: {
+    color: "#fff",
+    fontSize: 18,
+    textAlign: "center",
+    marginBottom: 16,
+    paddingHorizontal: 32,
+  },
+  permissionButton: {
+    backgroundColor: "#FF5A2D",
+    borderRadius: 12,
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+  },
+  permissionButtonText: {
+    color: "#fff",
+    fontWeight: "600",
+  },
+  closeContainer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+  },
+  closeButton: {
+    marginLeft: 16,
+    marginTop: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeText: {
+    color: "#fff",
+    fontSize: 20,
+  },
+  bottomControls: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingBottom: 50,
+    zIndex: 10,
+  },
+  modeLabel: {
+    alignSelf: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginBottom: 24,
+  },
+  modeLabelText: {
+    color: "#fff",
+    fontWeight: "500",
+  },
+  captureRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 32,
+  },
+  galleryButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  captureButton: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 4,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  captureInner: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#fff",
+  },
+});

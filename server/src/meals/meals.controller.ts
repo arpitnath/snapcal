@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Put,
   Delete,
   Param,
@@ -30,6 +31,40 @@ export class MealsController {
       where: { userId: user.id, date: targetDate },
       order: { time: 'ASC' },
     });
+  }
+
+  @Post()
+  async quickLog(
+    @CurrentUser() user: User,
+    @Body() body: { items: Record<string, unknown>[]; mealType?: string },
+  ) {
+    const items = body.items || [];
+    type Macros = { calories: number; protein: number; carbs: number; fat: number };
+    const totals = items.reduce<Macros>(
+      (acc, i) => ({
+        calories: acc.calories + Number(i.calories || 0),
+        protein: acc.protein + Number(i.protein || 0),
+        carbs: acc.carbs + Number(i.carbs || 0),
+        fat: acc.fat + Number(i.fat || 0),
+      }),
+      { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    );
+
+    const now = new Date();
+    const meal = this.mealsRepository.create({
+      userId: user.id,
+      date: now.toISOString().split('T')[0],
+      time: now.toTimeString().split(' ')[0].slice(0, 5),
+      mealType: body.mealType || null,
+      items: items as any,
+      totalCalories: totals.calories,
+      totalProtein: totals.protein,
+      totalCarbs: totals.carbs,
+      totalFat: totals.fat,
+    });
+
+    const saved = await this.mealsRepository.save(meal);
+    return { status: 'logged', id: saved.id };
   }
 
   @Get(':id')

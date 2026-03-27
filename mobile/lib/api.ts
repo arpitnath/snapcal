@@ -82,3 +82,18 @@ export async function updateProfile(data: Record<string, unknown>) {
   });
   return res.json();
 }
+
+export async function logWeight(weight: number) {
+  return updateProfile({ currentWeight: weight });
+}
+
+export async function quickLogMeal(meal: {
+  items: MealItem[];
+  mealType: string;
+}) {
+  const res = await fetchWithAuth("/api/meals", {
+    method: "POST",
+    body: JSON.stringify(meal),
+  });
+  return res.json();
+}
