@@ -60,7 +60,7 @@ If the user says something like "that's actually chicken not mutton" or "it was 
 
 Per serving: Dal tadka 170-200 | Dal makhani 250-300 | Rice (1 cup) 200-240 | Roti 100-120 | Roti+ghee 145-165 | Chicken curry 200-250 | Mutton curry 220-280 | Egg bhurji (2 eggs) 200-220 | Paneer butter masala 300-350
 
-Cooking adjustments: Tadka +45kcal | Saute +120kcal | Deep fried +60% | Cream gravy +90kcal | Restaurant +35%
+Cooking adjustments: Tadka light +45kcal | Tadka medium +120kcal | Saute +120kcal | Pan fried +240kcal | Deep fried x1.6 | Cream/butter gravy +150kcal | Tandoor x1.0 | Dum cooking x1.05 | Pressure cooking x1.0 | Restaurant x1.35 | Street food x1.45
 
 Vessels: Small katori 150ml | Medium katori 200ml | Standard roti 7-8in | Plate 10-11in
 

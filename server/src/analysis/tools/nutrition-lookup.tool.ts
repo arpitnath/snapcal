@@ -29,7 +29,7 @@ export class NutritionLookupTool implements SnapCalTool {
       cooking_method: {
         type: 'string',
         description:
-          'Cooking method: boiled, steamed, tadka_light, tadka_medium, sauteed, pan_fried, deep_fried, cream_butter_gravy',
+          'Cooking method: boiled, steamed, tadka_light, tadka_medium, sauteed, pan_fried, deep_fried, cream_butter_gravy, dry_roasted, tandoor, dum_cooking, pressure_cooking',
       },
       preparation_style: {
         type: 'string',
