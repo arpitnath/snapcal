@@ -90,19 +90,22 @@ function ScanOverlay({ active }: { active: boolean }) {
 
 function FoodPin({
   item,
-  photoWidth,
-  photoHeight,
+  containerWidth,
+  containerHeight,
+  imageWidth,
+  imageHeight,
 }: {
   item: IdentifiedItem;
-  photoWidth: number;
-  photoHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  imageWidth: number;
+  imageHeight: number;
 }) {
   const bbox = item.bounding_box;
-  if (!bbox || bbox.length < 4) return null;
-
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    if (!bbox || bbox.length < 4) return;
     Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -121,16 +124,40 @@ function FoodPin({
     ).start();
   }, []);
 
-  const centerX = ((bbox[1] + bbox[3]) / 2 / 1000) * photoWidth;
-  const centerY = ((bbox[0] + bbox[2]) / 2 / 1000) * photoHeight;
+  if (!bbox || bbox.length < 4 || !imageWidth || !imageHeight) return null;
+
+  // resizeMode="cover" transformation:
+  // image scales to fill container, excess is cropped from center
+  const scale = Math.max(
+    containerWidth / imageWidth,
+    containerHeight / imageHeight,
+  );
+  const displayedW = imageWidth * scale;
+  const displayedH = imageHeight * scale;
+  const offsetX = (displayedW - containerWidth) / 2;
+  const offsetY = (displayedH - containerHeight) / 2;
+
+  // Gemini bbox: [y_min, x_min, y_max, x_max] normalized 0-1000
+  const normX = (bbox[1] + bbox[3]) / 2 / 1000;
+  const normY = (bbox[0] + bbox[2]) / 2 / 1000;
+  const centerX = normX * displayedW - offsetX;
+  const centerY = normY * displayedH - offsetY;
+
+  // Clamp pin to stay within container with padding for label
+  const PIN_RADIUS = 12;
+  const clampedX = Math.max(PIN_RADIUS, Math.min(centerX, containerWidth - PIN_RADIUS));
+  const clampedY = Math.max(PIN_RADIUS, Math.min(centerY, containerHeight - PIN_RADIUS));
+
+  // Determine if label should go left or right of pin to avoid clipping
+  const labelOnLeft = clampedX > containerWidth * 0.6;
 
   return (
     <View
       style={{
         position: "absolute",
-        left: centerX - 12,
-        top: centerY - 12,
-        alignItems: "center",
+        left: clampedX - PIN_RADIUS,
+        top: clampedY - PIN_RADIUS,
+        alignItems: labelOnLeft ? "flex-end" : "flex-start",
       }}
     >
       {/* Glow ring */}
@@ -171,6 +198,7 @@ function FoodPin({
           paddingHorizontal: 10,
           paddingVertical: 5,
           marginTop: 4,
+          maxWidth: containerWidth * 0.55,
           shadowColor: "#000",
           shadowOpacity: 0.2,
           shadowRadius: 6,
@@ -178,7 +206,10 @@ function FoodPin({
           elevation: 4,
         }}
       >
-        <Text style={{ color: "#1A1A1A", fontSize: 12, fontWeight: "700" }}>
+        <Text
+          numberOfLines={1}
+          style={{ color: "#1A1A1A", fontSize: 12, fontWeight: "700" }}
+        >
           {item.name}
           {item.quantity && item.quantity > 1 ? ` ×${item.quantity}` : ""}
         </Text>
@@ -236,8 +267,22 @@ export default function ResultScreen() {
   const [photoUri] = useState<string | null>(
     () => (global as any).__snapcal_photo_uri || null
   );
+  const [imageDims, setImageDims] = useState<{
+    w: number;
+    h: number;
+  } | null>(null);
   const celebrationScale = useRef(new Animated.Value(0)).current;
   const shareCardRef = useRef<View>(null);
+
+  // Get original image dimensions for accurate pin positioning
+  useEffect(() => {
+    if (!photoUri) return;
+    Image.getSize(
+      photoUri,
+      (w, h) => setImageDims({ w, h }),
+      () => {},
+    );
+  }, [photoUri]);
 
   useEffect(() => {
     const photoBase64 = (global as any).__snapcal_photo;
@@ -366,12 +411,15 @@ export default function ResultScreen() {
 
             {/* Positioned food pins */}
             {(phase === "identified" || phase === "enriched") &&
+              imageDims &&
               labelItems.map((item, i) => (
                 <FoodPin
                   key={i}
                   item={item}
-                  photoWidth={SCREEN_WIDTH}
-                  photoHeight={PHOTO_HEIGHT}
+                  containerWidth={SCREEN_WIDTH}
+                  containerHeight={PHOTO_HEIGHT}
+                  imageWidth={imageDims.w}
+                  imageHeight={imageDims.h}
                 />
               ))}
 
