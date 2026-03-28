@@ -246,21 +246,7 @@ export class AnalysisService {
       { calories: 0, protein: 0, carbs: 0, fat: 0 },
     );
 
-    if (emit) {
-      emit({
-        type: 'analysis_complete',
-        data: { items: enrichedItems, totals } as unknown as Record<
-          string,
-          unknown
-        >,
-      });
-    }
-
-    this.logger.log(
-      `Step 2 (enrich): ${totals.calories} kcal | P:${totals.protein}g C:${totals.carbs}g F:${totals.fat}g`,
-    );
-
-    return {
+    const result: AnalysisResult = {
       meal_summary: identification.meal_summary,
       items: enrichedItems,
       total_calories: totals.calories,
@@ -271,6 +257,19 @@ export class AnalysisService {
       needs_clarification: identification.needs_clarification,
       clarification_questions: identification.clarification_questions,
     };
+
+    if (emit) {
+      emit({
+        type: 'analysis_complete',
+        data: result as unknown as Record<string, unknown>,
+      });
+    }
+
+    this.logger.log(
+      `Step 2 (enrich): ${result.total_calories} kcal | P:${result.total_protein_g}g C:${result.total_carbs_g}g F:${result.total_fat_g}g`,
+    );
+
+    return result;
   }
 
   private identificationOnly(

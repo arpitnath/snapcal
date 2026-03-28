@@ -12,6 +12,8 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { captureRef } from "react-native-view-shot";
+import * as Sharing from "expo-sharing";
 import {
   createAnalysisSocket,
   type IdentifiedItem,
@@ -19,6 +21,8 @@ import {
   type EnrichedItem,
 } from "@/lib/websocket";
 import { quickLogMeal } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import ShareCard from "@/components/ShareCard";
 import { COLORS } from "@/constants/config";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
@@ -82,6 +86,107 @@ function ScanOverlay({ active }: { active: boolean }) {
   );
 }
 
+// ─── Positioned label on photo ───
+
+function FoodPin({
+  item,
+  photoWidth,
+  photoHeight,
+}: {
+  item: IdentifiedItem;
+  photoWidth: number;
+  photoHeight: number;
+}) {
+  const bbox = item.bounding_box;
+  if (!bbox || bbox.length < 4) return null;
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.8,
+          duration: 1000,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.in(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
+  const centerX = ((bbox[1] + bbox[3]) / 2 / 1000) * photoWidth;
+  const centerY = ((bbox[0] + bbox[2]) / 2 / 1000) * photoHeight;
+
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left: centerX - 12,
+        top: centerY - 12,
+        alignItems: "center",
+      }}
+    >
+      {/* Glow ring */}
+      <Animated.View
+        style={{
+          position: "absolute",
+          width: 24,
+          height: 24,
+          borderRadius: 12,
+          backgroundColor: COLORS.accent,
+          opacity: 0.3,
+          transform: [{ scale: pulseAnim }],
+        }}
+      />
+      {/* Pin dot */}
+      <View
+        style={{
+          width: 12,
+          height: 12,
+          borderRadius: 6,
+          backgroundColor: COLORS.accent,
+          borderWidth: 2,
+          borderColor: "#fff",
+          marginTop: 6,
+          marginLeft: 6,
+          shadowColor: COLORS.accent,
+          shadowOpacity: 0.6,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: 4,
+        }}
+      />
+      {/* Label */}
+      <View
+        style={{
+          backgroundColor: "rgba(255,255,255,0.95)",
+          borderRadius: 8,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          marginTop: 4,
+          shadowColor: "#000",
+          shadowOpacity: 0.2,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 4,
+        }}
+      >
+        <Text style={{ color: "#1A1A1A", fontSize: 12, fontWeight: "700" }}>
+          {item.name}
+          {item.quantity && item.quantity > 1 ? ` ×${item.quantity}` : ""}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 // ─── Item card ───
 
 function ItemCard({ item }: { item: EnrichedItem }) {
@@ -120,6 +225,7 @@ function ItemCard({ item }: { item: EnrichedItem }) {
 // ─── Main ───
 
 export default function ResultScreen() {
+  const { user } = useAuth();
   const [phase, setPhase] = useState<Phase>("scanning");
   const [thinkingStatus, setThinkingStatus] = useState<string | null>(null);
   const [identifiedItems, setIdentifiedItems] = useState<IdentifiedItem[]>([]);
@@ -131,6 +237,7 @@ export default function ResultScreen() {
     () => (global as any).__snapcal_photo_uri || null
   );
   const celebrationScale = useRef(new Animated.Value(0)).current;
+  const shareCardRef = useRef<View>(null);
 
   useEffect(() => {
     const photoBase64 = (global as any).__snapcal_photo;
@@ -152,7 +259,6 @@ export default function ResultScreen() {
         setThinkingStatus(null);
       },
       onDone: () => {
-        if (!analysisData) return;
         setPhase("enriched");
         setThinkingStatus(null);
       },
@@ -201,6 +307,19 @@ export default function ResultScreen() {
     }
   }
 
+  async function handleShare() {
+    if (!shareCardRef.current) return;
+    try {
+      const uri = await captureRef(shareCardRef, {
+        format: "png",
+        quality: 1,
+      });
+      await Sharing.shareAsync(uri);
+    } catch {
+      // Share cancelled or failed — ignore
+    }
+  }
+
   function detectMealType(): string {
     const hour = new Date().getHours();
     if (hour >= 5 && hour < 11) return "breakfast";
@@ -208,6 +327,12 @@ export default function ResultScreen() {
     if (hour >= 15 && hour < 18) return "snack";
     return "dinner";
   }
+
+  // Use enriched items for labels if available, otherwise identified
+  const labelItems =
+    phase === "enriched" && analysisData
+      ? analysisData.items
+      : identifiedItems;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -223,7 +348,7 @@ export default function ResultScreen() {
       </View>
 
       <ScrollView className="flex-1" bounces={false}>
-        {/* Photo */}
+        {/* Photo with positioned labels */}
         {photoUri && (
           <View
             style={{
@@ -239,9 +364,21 @@ export default function ResultScreen() {
             />
             <ScanOverlay active={phase === "scanning"} />
 
-            {/* Item labels on photo */}
+            {/* Positioned food pins */}
             {(phase === "identified" || phase === "enriched") &&
-              identifiedItems.length > 0 && (
+              labelItems.map((item, i) => (
+                <FoodPin
+                  key={i}
+                  item={item}
+                  photoWidth={SCREEN_WIDTH}
+                  photoHeight={PHOTO_HEIGHT}
+                />
+              ))}
+
+            {/* Fallback: bottom labels if no bounding boxes */}
+            {(phase === "identified" || phase === "enriched") &&
+              labelItems.length > 0 &&
+              !labelItems.some((item) => item.bounding_box?.length) && (
                 <View
                   style={{
                     position: "absolute",
@@ -253,7 +390,7 @@ export default function ResultScreen() {
                     gap: 6,
                   }}
                 >
-                  {identifiedItems.map((item, i) => (
+                  {labelItems.map((item, i) => (
                     <View
                       key={i}
                       style={{
@@ -282,9 +419,6 @@ export default function ResultScreen() {
                         }}
                       >
                         {item.name}
-                        {item.quantity && item.quantity > 1
-                          ? ` ×${item.quantity}`
-                          : ""}
                       </Text>
                     </View>
                   ))}
@@ -337,22 +471,34 @@ export default function ResultScreen() {
               ))}
 
               {/* Actions */}
-              <TouchableOpacity
-                className="bg-accent rounded-xl py-4 items-center mb-3"
-                onPress={handleConfirmLog}
-                activeOpacity={0.8}
-              >
-                <Text className="text-white font-semibold text-base">
-                  Confirm & Log
-                </Text>
-              </TouchableOpacity>
+              <View className="flex-row gap-3 mb-3">
+                <TouchableOpacity
+                  className="flex-1 bg-accent rounded-xl py-4 items-center"
+                  onPress={handleConfirmLog}
+                  activeOpacity={0.8}
+                >
+                  <Text className="text-white font-semibold text-base">
+                    Confirm & Log
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  className="bg-card border border-gray-200 rounded-xl py-4 px-5 items-center"
+                  onPress={handleShare}
+                  activeOpacity={0.8}
+                >
+                  <Text className="text-primary font-semibold text-base">
+                    Share
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
               <TouchableOpacity
-                className="bg-card border border-gray-200 rounded-xl py-4 items-center mb-8"
+                className="bg-card border border-gray-200 rounded-xl py-3 items-center mb-8"
                 onPress={() => router.back()}
                 activeOpacity={0.8}
               >
-                <Text className="text-primary font-semibold text-base">
+                <Text className="text-secondary font-medium text-sm">
                   Retake Photo
                 </Text>
               </TouchableOpacity>
@@ -423,6 +569,25 @@ export default function ResultScreen() {
               </Text>
             </TouchableOpacity>
           </Animated.View>
+        </View>
+      )}
+      {/* Hidden share card — rendered off-screen for capture */}
+      {analysisData && photoUri && (
+        <View
+          style={{
+            position: "absolute",
+            left: -9999,
+            top: -9999,
+          }}
+        >
+          <ShareCard
+            ref={shareCardRef}
+            photoUri={photoUri}
+            data={analysisData}
+            streakCount={user?.streakCount ?? 0}
+            dailyCalories={analysisData.total_calories}
+            dailyTarget={user?.dailyCalorieTarget ?? 2000}
+          />
         </View>
       )}
     </SafeAreaView>

@@ -1,14 +1,12 @@
 import { Platform } from "react-native";
 
-// Physical device needs Mac's local IP, emulators use special addresses
-const DEV_HOST = Platform.OS === "android" ? "10.0.2.2" : "192.168.29.41";
+// Use ngrok for remote testing, local IP for same-network
+const NGROK_URL = "https://ebf3-2405-201-a800-c045-a970-4c09-3512-c162.ngrok-free.app";
 
-export const API_URL = __DEV__
-  ? `http://${DEV_HOST}:3000`
-  : "https://api.snapcal.ai";
+export const API_URL = __DEV__ ? NGROK_URL : "https://api.snapcal.ai";
 
 export const WS_URL = __DEV__
-  ? `ws://${DEV_HOST}:3000/ws/analyze`
+  ? NGROK_URL.replace("https://", "wss://") + "/ws/analyze"
   : "wss://api.snapcal.ai/ws/analyze";
 
 export const COLORS = {
