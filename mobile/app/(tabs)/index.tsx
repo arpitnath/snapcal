@@ -7,7 +7,7 @@ import {
   RefreshControl,
   Alert,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/auth-context";
 import { getDailySummary, getMeals, quickLogMeal, type DailySummary, type Meal } from "@/lib/api";
@@ -120,7 +120,11 @@ function MealCard({
   onQuickLog: () => void;
 }) {
   return (
-    <View className="bg-card rounded-2xl p-4 mb-3">
+    <TouchableOpacity
+      className="bg-card rounded-2xl p-4 mb-3"
+      onPress={() => router.push(`/meal/${meal.id}`)}
+      activeOpacity={0.7}
+    >
       <View className="flex-row justify-between items-start mb-2">
         <View className="flex-1">
           <Text className="text-base font-semibold text-primary">
@@ -146,7 +150,7 @@ function MealCard({
           <Text className="text-xs font-medium text-primary">Log Again</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 

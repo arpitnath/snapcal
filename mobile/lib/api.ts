@@ -44,6 +44,11 @@ export type DailySummary = {
   remaining: { calories: number; protein: number; carbs: number; fat: number };
 };
 
+export async function getMeal(id: string): Promise<Meal> {
+  const res = await fetchWithAuth(`/api/meals/${id}`);
+  return res.json();
+}
+
 export async function getMeals(date?: string): Promise<Meal[]> {
   const query = date ? `?date=${date}` : "";
   const res = await fetchWithAuth(`/api/meals${query}`);

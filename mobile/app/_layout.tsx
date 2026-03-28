@@ -19,6 +19,10 @@ export default function RootLayout() {
           name="result"
           options={{ animation: "slide_from_right" }}
         />
+        <Stack.Screen
+          name="meal/[id]"
+          options={{ animation: "slide_from_right" }}
+        />
       </Stack>
     </AuthProvider>
   );
