@@ -1,8 +1,17 @@
-import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import { API_URL } from "@/constants/config";
 
 const TOKEN_KEY = "snapcal_token";
 const USER_KEY = "snapcal_user";
+
+// SecureStore doesn't work on web — use localStorage as fallback
+const store = Platform.OS === "web"
+  ? {
+      getItemAsync: async (key: string) => localStorage.getItem(key),
+      setItemAsync: async (key: string, value: string) => localStorage.setItem(key, value),
+      deleteItemAsync: async (key: string) => localStorage.removeItem(key),
+    }
+  : require("expo-secure-store") as typeof import("expo-secure-store");
 
 export type User = {
   id: string;
@@ -26,22 +35,22 @@ type AuthResponse = {
 };
 
 export async function getToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(TOKEN_KEY);
+  return store.getItemAsync(TOKEN_KEY);
 }
 
 export async function getUser(): Promise<User | null> {
-  const raw = await SecureStore.getItemAsync(USER_KEY);
+  const raw = await store.getItemAsync(USER_KEY);
   return raw ? JSON.parse(raw) : null;
 }
 
 async function saveAuth(data: AuthResponse) {
-  await SecureStore.setItemAsync(TOKEN_KEY, data.accessToken);
-  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(data.user));
+  await store.setItemAsync(TOKEN_KEY, data.accessToken);
+  await store.setItemAsync(USER_KEY, JSON.stringify(data.user));
 }
 
 export async function clearAuth() {
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
-  await SecureStore.deleteItemAsync(USER_KEY);
+  await store.deleteItemAsync(TOKEN_KEY);
+  await store.deleteItemAsync(USER_KEY);
 }
 
 export async function register(data: {

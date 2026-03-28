@@ -271,6 +271,7 @@ export default function ResultScreen() {
     w: number;
     h: number;
   } | null>(null);
+  const [showSharePreview, setShowSharePreview] = useState(false);
   const celebrationScale = useRef(new Animated.Value(0)).current;
   const shareCardRef = useRef<View>(null);
 
@@ -352,18 +353,28 @@ export default function ResultScreen() {
     }
   }
 
-  async function handleShare() {
-    if (!shareCardRef.current) return;
-    try {
-      const uri = await captureRef(shareCardRef, {
-        format: "png",
-        quality: 1,
-      });
-      await Sharing.shareAsync(uri);
-    } catch {
-      // Share cancelled or failed — ignore
-    }
+  function handleShare() {
+    // Show the inline preview, then capture after render
+    setShowSharePreview(true);
   }
+
+  // Capture when preview becomes visible
+  useEffect(() => {
+    if (!showSharePreview || !shareCardRef.current) return;
+    const timeout = setTimeout(async () => {
+      if (!shareCardRef.current) return;
+      try {
+        const uri = await captureRef(shareCardRef, {
+          format: "png",
+          quality: 1,
+        });
+        await Sharing.shareAsync(uri);
+      } catch {
+        // Share cancelled or failed
+      }
+    }, 500);
+    return () => clearTimeout(timeout);
+  }, [showSharePreview]);
 
   function detectMealType(): string {
     const hour = new Date().getHours();
@@ -542,7 +553,7 @@ export default function ResultScreen() {
               </View>
 
               <TouchableOpacity
-                className="bg-card border border-gray-200 rounded-xl py-3 items-center mb-8"
+                className="bg-card border border-gray-200 rounded-xl py-3 items-center"
                 onPress={() => router.back()}
                 activeOpacity={0.8}
               >
@@ -550,6 +561,23 @@ export default function ResultScreen() {
                   Retake Photo
                 </Text>
               </TouchableOpacity>
+
+
+              {showSharePreview && analysisData && photoUri && (
+                <View
+                  ref={shareCardRef}
+                  collapsable={false}
+                  className="mb-8 rounded-2xl overflow-hidden border border-gray-200"
+                >
+                  <ShareCard
+                    photoUri={photoUri}
+                    data={analysisData}
+                    streakCount={user?.streakCount ?? 0}
+                    dailyCalories={analysisData.total_calories}
+                    dailyTarget={user?.dailyCalorieTarget ?? 2000}
+                  />
+                </View>
+              )}
             </>
           )}
 
@@ -617,25 +645,6 @@ export default function ResultScreen() {
               </Text>
             </TouchableOpacity>
           </Animated.View>
-        </View>
-      )}
-      {/* Hidden share card — rendered off-screen for capture */}
-      {analysisData && photoUri && (
-        <View
-          style={{
-            position: "absolute",
-            left: -9999,
-            top: -9999,
-          }}
-        >
-          <ShareCard
-            ref={shareCardRef}
-            photoUri={photoUri}
-            data={analysisData}
-            streakCount={user?.streakCount ?? 0}
-            dailyCalories={analysisData.total_calories}
-            dailyTarget={user?.dailyCalorieTarget ?? 2000}
-          />
         </View>
       )}
     </SafeAreaView>
