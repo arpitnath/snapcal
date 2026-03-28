@@ -23,7 +23,7 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: ['http://localhost:5173', 'http://localhost:3001', 'http://localhost:8081'],
+    origin: true, // Allow all origins in dev (mobile device, web, simulator)
     credentials: true,
   });
 

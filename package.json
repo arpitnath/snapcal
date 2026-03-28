@@ -1,14 +1,15 @@
 {
   "name": "snapcal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
-    "dev": "cd runtime && npx tsc && cd .. && concurrently -n server,web -c blue,green \"cd server && pnpm start:dev\" \"cd client/web && pnpm dev\"",
+    "dev": "concurrently -n server,web -c blue,green \"cd server && pnpm start:dev\" \"cd client/web && pnpm dev\"",
     "dev:server": "cd server && pnpm start:dev",
     "dev:web": "cd client/web && pnpm dev",
-    "build:runtime": "cd runtime && npx tsc",
+    "dev:mobile": "cd mobile && npx expo start",
     "build:web": "cd client/web && pnpm build",
-    "reset": "cd runtime && npx tsc && node dist/reset.js"
+    "reset": "cd server && npx ts-node -T src/scripts/reset-db.ts",
+    "seed": "cd server && npx ts-node -T src/scripts/seed-nutrition.ts"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

@@ -2,90 +2,139 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { WebSocketServer, WebSocket } from 'ws';
-import { AgentService, type ServerMessage } from './agent.service.js';
+import type { Server } from 'node:http';
+import { AnalysisService } from './analysis.service.js';
+import type { ServerMessage } from './agent-event-mapper.js';
 
-type ClientMessage =
-  | { type: 'analyze'; photo: string; token?: string }
-  | { type: 'message'; content: string; token?: string }
-  | { type: 'auth'; token: string };
+interface ClientMessage {
+  type: 'analyze' | 'auth';
+  photo?: string;
+  token?: string;
+}
+
+interface JwtPayload {
+  sub: string;
+  email: string;
+  role: string;
+}
+
+interface WsSession {
+  id: string;
+  userId: string | null;
+  emit: (event: ServerMessage) => void;
+}
 
 @Injectable()
 export class AnalysisGateway implements OnModuleInit {
   private readonly logger = new Logger(AnalysisGateway.name);
-  private wss: WebSocketServer;
 
   constructor(
-    private readonly agent: AgentService,
+    private readonly analysisService: AnalysisService,
     private readonly httpAdapterHost: HttpAdapterHost,
     private readonly jwtService: JwtService,
   ) {}
 
-  onModuleInit() {
-    const server = this.httpAdapterHost.httpAdapter.getHttpServer();
-    this.wss = new WebSocketServer({ server, path: '/ws/analyze' });
+  onModuleInit(): void {
+    const httpServer =
+      this.httpAdapterHost.httpAdapter.getHttpServer() as Server;
+    const wss = new WebSocketServer({
+      server: httpServer,
+      path: '/ws/analyze',
+    });
 
-    this.wss.on('connection', (ws) => {
-      const id = Math.random().toString(36).slice(2, 8);
-      let userId: string | null = null;
-
-      this.logger.log(`WS connected: ${id}`);
-
-      const emit = (event: ServerMessage) => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify(event));
-        }
+    wss.on('connection', (ws: WebSocket) => {
+      const session: WsSession = {
+        id: Math.random().toString(36).slice(2, 8),
+        userId: null,
+        emit: (event) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(event));
+          }
+        },
       };
 
-      ws.on('message', async (data) => {
-        try {
-          const msg: ClientMessage = JSON.parse(data.toString());
+      this.logger.log(`WS connected: ${session.id}`);
 
-          // Authenticate via token in message
-          const token = 'token' in msg ? msg.token : undefined;
-          if (token && !userId) {
-            try {
-              const payload = this.jwtService.verify(token);
-              userId = payload.sub;
-              this.logger.log(`[${id}] authenticated as ${userId}`);
-            } catch {
-              emit({ type: 'error', message: 'Invalid authentication token' });
-              return;
-            }
-          }
-
-          if (msg.type === 'auth') {
-            // Auth-only message, already handled above
-            if (userId) {
-              emit({ type: 'thinking', status: 'Authenticated' });
-            }
-            return;
-          }
-
-          if (!userId) {
-            emit({ type: 'error', message: 'Not authenticated. Send token with your message.' });
-            return;
-          }
-
-          if (msg.type === 'analyze' && msg.photo) {
-            this.logger.log(`[${id}] analyze request (${Math.round(msg.photo.length / 1024)}KB)`);
-            await this.agent.analyzePhotoStreaming(msg.photo, userId, emit);
-          } else if (msg.type === 'message' && msg.content) {
-            this.logger.log(`[${id}] message: "${msg.content.slice(0, 60)}"`);
-            await this.agent.sendMessageStreaming(msg.content, userId, emit);
-          }
-        } catch (error) {
-          this.logger.error(`[${id}] error: ${error}`);
-          emit({
-            type: 'error',
-            message: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
+      ws.on('message', (data: Buffer) => {
+        void this.handleMessage(session, data);
       });
-
-      ws.on('close', () => this.logger.log(`[${id}] disconnected`));
-      ws.on('error', (err) => this.logger.error(`[${id}] ws error: ${err}`));
+      ws.on('close', () => this.logger.log(`[${session.id}] disconnected`));
+      ws.on('error', (err: Error) =>
+        this.logger.error(`[${session.id}] ws error: ${err.message}`),
+      );
     });
 
     this.logger.log('WebSocket server ready at /ws/analyze');
+  }
+
+  private async handleMessage(session: WsSession, raw: Buffer): Promise<void> {
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(raw.toString()) as ClientMessage;
+    } catch {
+      session.emit({ type: 'error', message: 'Invalid JSON' });
+      return;
+    }
+
+    if (msg.token && !session.userId) {
+      session.userId = this.verifyToken(msg.token);
+      if (!session.userId) {
+        session.emit({
+          type: 'error',
+          message: 'Invalid authentication token',
+        });
+        return;
+      }
+      this.logger.log(`[${session.id}] authenticated as ${session.userId}`);
+    }
+
+    if (msg.type === 'auth') return;
+
+    if (!session.userId) {
+      session.emit({
+        type: 'error',
+        message: 'Not authenticated. Send token with your message.',
+      });
+      return;
+    }
+
+    try {
+      await this.routeMessage(session, msg);
+    } catch (error) {
+      this.logger.error(`[${session.id}] error: ${error}`);
+      session.emit({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  private async routeMessage(
+    session: WsSession,
+    msg: ClientMessage,
+  ): Promise<void> {
+    switch (msg.type) {
+      case 'analyze':
+        if (!msg.photo) return;
+        this.logger.log(
+          `[${session.id}] analyze (${Math.round(msg.photo.length / 1024)}KB)`,
+        );
+        session.emit({ type: 'thinking', status: 'Scanning your meal...' });
+        await this.analysisService.analyzePhotoStreaming(
+          msg.photo,
+          session.userId!,
+          session.emit,
+        );
+        break;
+    }
+  }
+
+  private verifyToken(token: string): string | null {
+    try {
+      const payload = this.jwtService.verify<JwtPayload>(token);
+      return payload.sub;
+    } catch {
+      return null;
+    }
   }
 }
